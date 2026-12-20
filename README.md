@@ -4,6 +4,10 @@ A SCUMM adventure-game interpreter for 32-bit Acorn machines running RISC OS 3, 
 for the **ARM250 in the A3020** (12 MHz, 4 MB, no FPU, no cache). It runs the Amiga version
 of *The Secret of Monkey Island*, at the game's full 10 frames per second, with TFMX music.
 
+[![ScarmmVM running The Secret of Monkey Island on a real Acorn A3020 (YouTube)](https://img.youtube.com/vi/GjBecCQ_YKo/maxresdefault.jpg)](https://www.youtube.com/watch?v=GjBecCQ_YKo)
+
+*The first run on real hardware: an A3020 on an LCD monitor ([watch on YouTube](https://www.youtube.com/watch?v=GjBecCQ_YKo)).*
+
 This repository contains **only the engine**. It contains no game data. To play, you need
 your own copy of the game, converted with an import tool:
 
