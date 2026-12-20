@@ -221,9 +221,16 @@ int get_obj_y(int obj) {
     return y;
 }
 
+/* ScummVM getObjActToObjActDist. */
 int get_obj_act_dist(int a, int b) {
     int x, y, x2, y2, dx, dy;
+    Actor *acta = a > 0 && a < NUM_ACTORS ? &g.actors[a] : 0;
+    Actor *actb = b > 0 && b < NUM_ACTORS ? &g.actors[b] : 0;
+    if (acta && actb && acta->room == actb->room && acta->room && acta->room != g.room) return 0;
     if (object_or_actor_xy(a, &x, &y) == -1 || object_or_actor_xy(b, &x2, &y2) == -1) return 0xFF;
+    /* actor to object: measure to the nearest point the actor could walk to (an exit's walk
+       point may lie just outside the walk boxes) */
+    if (acta && !actb) actor_adjust_xy(acta, &x2, &y2);
     dx = x2 - x; if (dx < 0) dx = -dx;
     dy = y2 - y; if (dy < 0) dy = -dy;
     return dx > dy ? dx : dy;

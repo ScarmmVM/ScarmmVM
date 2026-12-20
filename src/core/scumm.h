@@ -309,6 +309,7 @@ void actor_start_walk(Actor *a, int x, int y, int dir);
 void actor_turn_to(Actor *a, int dir);
 void actor_set_costume(Actor *a, int c);
 void actors_walk(void);
+void actor_adjust_xy(Actor *a, int *x, int *y);
 void actors_animate(void);
 void actors_draw(void);
 void actor_init(Actor *a, int mode);

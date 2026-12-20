@@ -283,6 +283,12 @@ static AdjustBox adjust_xy_in_box(Actor *a, int dx, int dy) {
     return r;
 }
 
+/* For object distances (ScummVM getObjActToObjActDist): the point moved into this actor's boxes. */
+void actor_adjust_xy(Actor *a, int *x, int *y) {
+    AdjustBox r = adjust_xy_in_box(a, *x, *y);
+    *x = r.x; *y = r.y;
+}
+
 static void adjust_actor_pos(Actor *a) {
     AdjustBox r = adjust_xy_in_box(a, a->x, a->y);
     a->x = r.x; a->y = r.y;
