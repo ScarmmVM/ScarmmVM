@@ -10,6 +10,8 @@
  *   SCARM_KEYS=f:code,...        inject a key (ASCII, or 315+ for F1...) at frame f
  *   SCARM_LOAD=slot              load saved game <slot> (from <datadir>/Saves) at the first frame
  *   SCARM_SAVE=f:slot,...        save the game into <slot> at frame f (no menu)
+ *   SCARM_RECORD=dir             append every frame (zlib) to dir/<time>-<pid>.rec; also on if
+ *                                ./recordings exists. Watch them with: scarmvm-mac --watch dir
  *   SCARM_FX=f:effect            at frame f, set the room-change effects as oldRoomEffect would
  *                                (e.g. 257 = iris out and in, -32383 = instant)
  *   SCARM_CLICKS=f:x:y[:b],...   at frame f move to (x, y) and press buttons b (default 1 = select,
@@ -20,6 +22,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <zlib.h>
+#include <dirent.h>
+#include <time.h>
+#include <unistd.h>
+#include <sys/stat.h>
 #include "../../core/scumm.h"
 #include "../../core/tfmx.h"
 
@@ -225,8 +231,38 @@ static void save_png(const u8 *fb, const u8 *regs, int n) {
     fclose(f);
 }
 
+/* ------------------------------------------------------------------ recording */
+static FILE *rec;
+
+static void record_open(void) {
+    const char *d = getenv("SCARM_RECORD");
+    struct stat st;
+    char path[512];
+    if (!d && stat("recordings", &st) == 0 && S_ISDIR(st.st_mode)) d = "recordings";
+    if (!d) return;
+    mkdir(d, 0755);
+    snprintf(path, sizeof path, "%s/%013llu-%06d.rec", d,
+             (unsigned long long)time(0) * 1000ull + (unsigned long long)(clock() % 1000), (int)getpid());
+    rec = fopen(path, "wb");
+}
+
+/* Each record: u32 little-endian compressed length, then zlib(320x200 pixel bytes + 48 regs). */
+static void record_frame(const u8 *fb, const u8 *regs) {
+    static u8 raw[64000 + 48], z[80000];
+    uLongf zl = sizeof z;
+    u8 hdr[4];
+    memcpy(raw, fb, 64000);
+    memcpy(raw + 64000, regs, 48);
+    if (compress2(z, &zl, raw, sizeof raw, 1) != Z_OK) return;
+    hdr[0] = zl; hdr[1] = zl >> 8; hdr[2] = zl >> 16; hdr[3] = zl >> 24;
+    fwrite(hdr, 1, 4, rec);
+    fwrite(z, 1, zl, rec);
+    fflush(rec);
+}
+
 void plat_present(const u8 *fb, const u8 *regs) {
     int i;
+    if (rec) record_frame(fb, regs);
     for (i = 0; i < nshots; i++)
         if (shots[i] == frame_no) save_png(fb, regs, frame_no);
     if (!headless) {
@@ -269,9 +305,113 @@ void plat_audio_unlock(void) { if (audio_dev) SDL_UnlockAudioDevice(audio_dev); 
 void plat_log(const char *s) { fprintf(stderr, "%s\n", s); }
 void plat_fatal(const char *s) { fprintf(stderr, "FATAL: %s (frame %d)\n", s, frame_no); exit(1); }
 
+/* ------------------------------------------------------------------ --watch: play recordings */
+static int rec_cmp(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+
+/* Sorted list of *.rec names in dir; returns count (names malloc'd into out, max 4096). */
+static int list_recordings(const char *dir, char **out) {
+    DIR *d = opendir(dir);
+    struct dirent *de;
+    int n = 0;
+    if (!d) return 0;
+    while ((de = readdir(d)) && n < 4096) {
+        size_t l = strlen(de->d_name);
+        if (l > 4 && !strcmp(de->d_name + l - 4, ".rec")) out[n++] = strdup(de->d_name);
+    }
+    closedir(d);
+    qsort(out, n, sizeof *out, rec_cmp);
+    return n;
+}
+
+static int watch(const char *dir) {
+    static char *names[4096];
+    static u8 z[80000], raw[64000 + 48];
+    static u32 pix[320 * 200];
+    char cur[256] = "", path[600], title[160];
+    long offset = 0;
+    int speed = 1, paused = 0, frame = 0, nruns = 0, run = 0, i, have = 0;
+    u32 next = 0;
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+    win = SDL_CreateWindow("ScarmVM watch", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 600,
+                           SDL_WINDOW_RESIZABLE);
+    ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_PRESENTVSYNC);
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+    SDL_RenderSetLogicalSize(ren, 320, 200);
+    tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 320, 200);
+    SDL_RaiseWindow(win);
+    nruns = -1;                                               /* start with the newest run */
+    fprintf(stderr, "Watching %s: Space pause, Left/Right speed, N newest run, Esc quit\n", dir);
+    for (;;) {
+        SDL_Event e;
+        int advanced = 0;
+        while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_QUIT) return 0;
+            if (e.type == SDL_KEYDOWN) switch (e.key.keysym.sym) {
+                case SDLK_ESCAPE: case SDLK_q: return 0;
+                case SDLK_SPACE: paused = !paused; break;
+                case SDLK_RIGHT: if (speed < 32) speed *= 2; break;
+                case SDLK_LEFT: if (speed > 1) speed /= 2; break;
+                case SDLK_END: case SDLK_n:                   /* jump to the newest run (N: Macs have no End) */
+                    cur[0] = 0; offset = 0; nruns = -1; break;
+                default: break;
+            }
+        }
+        if (!paused && SDL_GetTicks() >= next) {
+            int steps = speed;
+            next = SDL_GetTicks() + 100;                      /* 10 game frames per second */
+            while (steps-- > 0) {
+                FILE *f;
+                u8 hdr[4];
+                u32 zl;
+                if (!cur[0]) {                                /* pick the next recording */
+                    int n = list_recordings(dir, names), jump_last = nruns < 0;
+                    for (i = 0; i < n && !cur[0]; i++)
+                        if (jump_last ? i == n - 1 : (run < i + 1)) { snprintf(cur, sizeof cur, "%s", names[i]); run = i + 1; }
+                    nruns = n;
+                    for (i = 0; i < n; i++) free(names[i]);
+                    if (!cur[0]) break;
+                    offset = 0; frame = 0;
+                    fprintf(stderr, "playing run %d of %d (%s)\n", run, n, cur);
+                }
+                snprintf(path, sizeof path, "%s/%s", dir, cur);
+                if (!(f = fopen(path, "rb"))) { cur[0] = 0; break; }
+                fseek(f, offset, SEEK_SET);
+                if (fread(hdr, 1, 4, f) == 4 && (zl = hdr[0] | hdr[1] << 8 | hdr[2] << 16 | (u32)hdr[3] << 24) <= sizeof z
+                    && fread(z, 1, zl, f) == zl) {
+                    uLongf rl = sizeof raw;
+                    if (uncompress(raw, &rl, z, zl) == Z_OK) { have = 1; frame++; advanced = 1; }
+                    offset += 4 + zl;
+                    fclose(f);
+                } else {
+                    /* end of this recording: move on if a newer one exists, else wait */
+                    int n = list_recordings(dir, names);
+                    fclose(f);
+                    if (n > run) cur[0] = 0;
+                    nruns = n;
+                    for (i = 0; i < n; i++) free(names[i]);
+                    break;
+                }
+            }
+        }
+        if (advanced && have) {
+            for (i = 0; i < 320 * 200; i++) pix[i] = vidc_rgb(raw[i], raw + 64000);
+            SDL_UpdateTexture(tex, 0, pix, 320 * 4);
+        }
+        snprintf(title, sizeof title, "ScarmVM watch - run %d of %d, frame %d, %dx%s  (Space pause, Left/Right speed, N newest)",
+                 run, nruns < 0 ? 0 : nruns, frame, speed, paused ? " paused" : "");
+        SDL_SetWindowTitle(win, title);
+        SDL_RenderClear(ren);
+        if (have) SDL_RenderCopy(ren, tex, 0, 0);
+        SDL_RenderPresent(ren);
+        SDL_Delay(5);
+    }
+}
+
 int main(int argc, char **argv) {
     const char *e;
+    if (argc > 2 && !strcmp(argv[1], "--watch")) return watch(argv[2]);
     if (argc > 1) datadir = argv[1];
+    record_open();
     headless = getenv("SCARM_HEADLESS") != NULL;
     if ((e = getenv("SCARM_FRAMES"))) max_frames = atoi(e);
     if ((e = getenv("SCARM_TRACE"))) g.trace = 1;

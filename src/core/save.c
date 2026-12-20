@@ -8,6 +8,10 @@
 #include "scumm.h"
 
 #define SAVE_MAGIC 0x53435631u            /* "SCV1" */
+#define RMAP_MAGIC 0x504D5252u            /* "RRMP": optional trailing resource mapper */
+#define VNAM_MAGIC 0x4D414E56u            /* "VNAM": optional trailing long verb names */
+
+u8 resource_mapper[128];
 #define MAX_SAVE   (400 * 1024)
 
 static u8 *wp;                            /* write cursor */
@@ -48,6 +52,11 @@ int save_game(int slot) {
     for (i = 0; i < NUM_INVENTORY; i++) put_blob(g.inventory_code[i], g.inventory_code[i] ? (int)rd32(g.inventory_code[i]) : 0);
     box_save_state(&wp);
     sound_save_state(&wp);
+    put32(RMAP_MAGIC);
+    put(resource_mapper, sizeof resource_mapper);
+    put32(VNAM_MAGIC);
+    for (i = 0; i < NUM_VERBS; i++)
+        put_blob(verb_long_name[i], verb_long_name[i] ? scumm_str_len(verb_long_name[i]) + 1 : 0);
     save_path(name, slot);
     ok = plat_write(name, buf, wp - buf);
     plat_free(buf);
@@ -96,6 +105,13 @@ int load_game(int slot) {
     }
     box_load_state(&rp, rend);
     sound_load_state(&rp, rend);
+    /* Older saves have no mapper: keep the one the boot script set up this session (it is
+       constant in MI1, set once at start-up). */
+    if (rend - rp >= 4 + (int)sizeof resource_mapper && get32() == RMAP_MAGIC)
+        get(resource_mapper, sizeof resource_mapper);
+    for (i = 0; i < NUM_VERBS; i++) { plat_free(verb_long_name[i]); verb_long_name[i] = 0; }
+    if (rend - rp >= 4 && get32() == VNAM_MAGIC)
+        for (i = 0; i < NUM_VERBS; i++) verb_long_name[i] = get_blob();
     text_reset();
     g.cur = 0xFF;
     g.full_redraw = 1;
@@ -123,7 +139,7 @@ static void menu_draw(const char *l1, const char *l2, const char *l3) {
     menu_text(70, l1, 15);
     if (l2) menu_text(90, l2, 14);
     if (l3) menu_text(110, l3, 11);
-    plat_present(g.fb, g.palettes[g.room]);
+    plat_present(g.fb, g.palettes[g.room_resource]);
 }
 
 /* Run the menu modally; the game is paused while it is open. */

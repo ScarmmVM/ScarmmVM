@@ -147,9 +147,9 @@ static void setup_room_blocks(void) {
 /* Reload the current room's data (after loading a save game): no exit/entry scripts. */
 void room_reload(void) {
     int i;
-    g.room_data = res_load_room_file(g.room, &g.room_size);
+    g.room_data = res_load_room_file(g.room_resource, &g.room_size);
     setup_room_blocks();
-    memcpy(g.room_palette_map, g.palettes[g.room] + 48, 32);
+    memcpy(g.room_palette_map, g.palettes[g.room_resource] + 48, 32);
     gfx_decode_room();
     box_init_room();
     reset_room_objects();
@@ -175,8 +175,9 @@ void start_scene(int room) {
     fx_reset_shadow();
     g.do_effect = 1;
     g.room = room;
-    g.room_resource = room;
-    g.vars[VAR_ROOM_RESOURCE] = room;
+    /* pseudo rooms (>= 0x80, set up by the pseudoRoom opcode) share another room's data */
+    g.room_resource = room >= 0x80 ? resource_mapper[room & 0x7F] : room;
+    g.vars[VAR_ROOM_RESOURCE] = g.room_resource;
 
     plat_free(g.room_data);
     g.room_data = 0;
@@ -191,9 +192,9 @@ void start_scene(int room) {
         g.room_height = 0;
         return;
     }
-    g.room_data = res_load_room_file(room, &g.room_size);
+    g.room_data = res_load_room_file(g.room_resource, &g.room_size);
     setup_room_blocks();
-    memcpy(g.room_palette_map, g.palettes[room] + 48, 32);
+    memcpy(g.room_palette_map, g.palettes[g.room_resource] + 48, 32);
     gfx_decode_room();
     box_init_room();
     reset_room_objects();

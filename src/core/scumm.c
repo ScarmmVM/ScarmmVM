@@ -120,7 +120,7 @@ void scumm_dump_state(void) {
             for (j = 0; g.verbs[k].name[j] && n < 190; j++)
                 n += fmt(raw + n, 200 - n, "%02x ", g.verbs[k].name[j]);
             raw[n] = 0;
-            text_convert_message(g.verbs[k].name, cb, sizeof cb);
+            text_convert_message(verb_name(k), cb, sizeof cb);
             for (j = 0; cb[j] && j < 199; j++) conv[j] = cb[j] >= 32 && cb[j] < 127 ? cb[j] : '.';
             conv[j] = 0;
             LOG("  verb 100 slot %d mode %d raw: %s", k, g.verbs[k].curmode, raw);

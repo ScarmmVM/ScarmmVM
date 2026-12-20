@@ -147,7 +147,7 @@ typedef struct {
     u8  palettes[NUM_ROOMS][80];         /* VIDC regs + SCUMM colour -> pixel byte */
 
     /* current room */
-    int room, room_resource;
+    int room, room_resource;             /* room is the script-visible number, may be a pseudo room */
     u8 *room_data;                       /* whole rNNN file: LF header, RO at offset 8 */
     int room_size;
     int room_width, room_height, num_objects_in_room;
@@ -214,6 +214,9 @@ typedef struct {
 } Engine;
 
 extern Engine g;
+/* pseudoRoom: pseudo room (0x80 | n) -> real room. Kept outside Engine so saves from before it
+ * existed still load; saved as an optional trailing section. */
+extern u8 resource_mapper[128];
 
 int  scumm_str_len(const u8 *s);       /* escape-aware length of a script string (ops.c) */
 
@@ -336,6 +339,8 @@ int  text_string_width(const u8 *s);
 int  verb_slot(int id, int saveid);
 void verb_kill(int slot);
 void verb_set_name(int slot, const u8 *s);
+const u8 *verb_name(int slot);
+extern u8 *verb_long_name[NUM_VERBS];
 void verb_set_object(int room, int obj, int slot);
 void verb_draw(int slot, int mode);
 void verbs_draw(void);

@@ -361,9 +361,13 @@ static void op_ifClassOfIs(void) {
 
 static void op_drawObject(void) {
     int obj = vw(P1), x = vw(P2), y = vw(P3), idx;
-    (void)x; (void)y;
     idx = get_object_index(obj);
     if (idx == -1) return;
+    if (x != 0xFF) {                                /* "draw at": move it, in 8-pixel units */
+        Object *o = &g.objs[idx];
+        o->walk_x += x * 8 - o->x; o->x = x * 8;
+        o->walk_y += y * 8 - o->y; o->y = y * 8;
+    }
     /* v4: make this object visible, turning off others that overlap it (ScummVM o5_drawObject tail) */
     {
         Object *od = &g.objs[idx];
@@ -384,7 +388,7 @@ static void op_pickupObject(void) {
     if (obj < 1) FATAL("pickupObject %d", obj);
     if (get_object_index(obj) == -1) return;
     if (where_is_object(obj) == WIO_INVENTORY) return;
-    add_object_to_inventory(obj, g.room);
+    add_object_to_inventory(obj, g.room_resource);
     put_owner(obj, g.vars[VAR_EGO]);
     put_class(obj, 32, 1);                          /* kObjectClassUntouchable */
     put_state(obj, 1);
@@ -450,9 +454,11 @@ static void op_loadRoomWithEgo(void) {
     if (x != -1) actor_start_walk(a, x, y, -1);
 }
 
+/* ScummVM o5_pseudoRoom: rooms listed (with bit 7 set) use room i's data. */
 static void op_pseudoRoom(void) {
-    fetch_byte();
-    while (fetch_byte() != 0) {}                    /* resource mapper not needed for MI1 */
+    int i = fetch_byte(), j;
+    while ((j = fetch_byte()) != 0)
+        if (j >= 0x80) resource_mapper[j & 0x7F] = i;
 }
 
 static void op_roomOps(void) {
@@ -724,7 +730,7 @@ static void op_verbOps(void) {
     vs->verbid = verb;
     while ((g.opcode = fetch_byte()) != 0xFF) {
         switch (g.opcode & 0x1F) {
-        case 1: a = vw(P1); if (slot) { verb_set_object(g.room, a, slot); vs->type = 1; } break;
+        case 1: a = vw(P1); if (slot) { verb_set_object(g.room_resource, a, slot); vs->type = 1; } break;
         case 2:
             verb_set_name(slot, g.pc);
             g.pc += res_str_len(g.pc) + 1;

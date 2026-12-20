@@ -52,6 +52,7 @@ mac: $(OUT)/scarmvm-mac
 
 $(OUT)/scarmvm-mac: $(CORE_SRC) $(MAC_SRC) $(wildcard src/core/*.h)
 	@mkdir -p $(OUT)
-	cc -std=c99 -O1 -g -Wall -Wno-unused-function -Isrc/core $(SDL_CFLAGS) -o $@ $(CORE_SRC) $(MAC_SRC) $(SDL_LIBS) -lz
+	cc -std=c99 -D_DARWIN_C_SOURCE -D_DEFAULT_SOURCE -O1 -g -Wall -Wno-unused-function -Isrc/core $(SDL_CFLAGS) \
+	   -o $@.tmp $(CORE_SRC) $(MAC_SRC) $(SDL_LIBS) -lz && mv $@.tmp $@
 
 .PHONY: mac hostfs

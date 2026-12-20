@@ -66,7 +66,7 @@ void text_charset_colors(const s16 *table) {
 
 static int char_width(int c) {
     u32 offs;
-    if (!font) return 0;
+    if (!font || c == '@') return 0;                /* '@' pads names for later renaming: never drawn */
     offs = rd32(font + c * 4 + 4);
     if (!offs) return 0;
     return font[offs] + (s8)font[offs + 2];
@@ -75,13 +75,14 @@ static int char_width(int c) {
 /* ScummVM handleNextCharsetCode: in v4, 0xFE is an escape prefix just like 0xFF. */
 #define IS_ESC(c) ((c) == 0xFF || (c) == 0xFE)
 
-/* Width of text up to the end of the line. */
+/* Width of text up to the end of the line. In verb text, code 8 also ends a line. */
+static int verb_mode;
 static int line_width(const u8 *s) {
     int w = 0, c;
     while ((c = *s++) != 0) {
         if (IS_ESC(c)) {
             c = *s++;
-            if (c == 1 || c == 2 || c == 3) break;
+            if (c == 1 || c == 2 || c == 3 || (c == 8 && verb_mode)) break;
             if (c == 8) continue;
             if (c == 14) { set_cur_id(*s); s += 3; continue; }
             s += 2;
@@ -105,7 +106,7 @@ static int draw_char(u8 *layer, int x, int y, int c, int first) {
     u32 offs;
     const u8 *p;
     int w, h, ox, oy, xx, yy, bits, numbits, color;
-    if (!font) return 0;
+    if (!font || c == '@') return 0;
     offs = rd32(font + c * 4 + 4);
     if (!offs) return 0;
     p = font + offs;
@@ -151,6 +152,21 @@ static int put_str(u8 *d, const u8 *s, int max) {
 
 void text_convert_message(const u8 *src, u8 *dst, int size);
 #define convert_message text_convert_message
+static int convert_depth;
+
+/* ScummVM convertNameMessage/convertVerbMessage/convertStringMessage: the inserted text is
+ * itself converted (an object name can contain a variable, e.g. "478 pieces of eight"). */
+static int put_converted(u8 *d, const u8 *s, int room) {
+    int n = 0;
+    if (!s || room < 24) return 0;
+    if (convert_depth >= 3) return put_str(d, s, room - 1);
+    convert_depth++;
+    text_convert_message(s, d, room);
+    convert_depth--;
+    while (d[n]) n++;
+    return n;
+}
+
 void text_convert_message(const u8 *src, u8 *dst, int size) {
     u8 *d = dst, *end = dst + size - 16;
     int c, v, i;
@@ -164,10 +180,10 @@ void text_convert_message(const u8 *src, u8 *dst, int size) {
         case 5:                                     /* verb name */
             v = read_var(v);
             for (i = 1; i < NUM_VERBS; i++)
-                if (g.verbs[i].verbid == v && g.verbs[i].saveid == 0) { d += put_str(d, g.verbs[i].name, end - d); break; }
+                if (g.verbs[i].verbid == v && g.verbs[i].saveid == 0) { d += put_converted(d, verb_name(i), end - d + 16); break; }
             break;
-        case 6: d += put_str(d, get_obj_or_actor_name(read_var(v)), end - d); break;
-        case 7: v = read_var(v); if (v >= 0 && v < NUM_STRINGS) d += put_str(d, g.strings[v], end - d); break;
+        case 6: d += put_converted(d, get_obj_or_actor_name(read_var(v)), end - d + 16); break;
+        case 7: v = read_var(v); if (v >= 0 && v < NUM_STRINGS) d += put_converted(d, g.strings[v], end - d + 16); break;
         default:                                    /* 9 anim, 10 sound, 12 colour, 13, 14 charset: keep */
             *d++ = 0xFF; *d++ = c; *d++ = v; *d++ = v >> 8;
         }
@@ -391,13 +407,27 @@ void text_draw(void) {
 int text_draw_verb(u8 *fb, int x, int y, const u8 *s, int color, int charset) {
     int c, x0 = x, save = cur_charset;
     set_cur_id(charset ? charset : g.string[0].t_charset);
-    if (!fb) { x = line_width(s); set_cur_id(save); return x; }
+    if (!fb) {                                      /* measure: the widest line */
+        int w = 0, lw;
+        verb_mode = 1;
+        for (;;) {
+            lw = line_width(s);
+            if (lw > w) w = lw;
+            while (*s && !(IS_ESC(*s) && (s[1] == 1 || s[1] == 8)))
+                s += !IS_ESC(*s) ? 1 : (*s == 0xFF && s[1] != 2 && s[1] != 3) ? 4 : 2;
+            if (!*s) break;
+            s += 2;
+        }
+        verb_mode = 0;
+        set_cur_id(save);
+        return w;
+    }
     text_color = color;
     draw_map = g.room_palette_map;
     while ((c = *s++) != 0) {
         if (IS_ESC(c)) {
             int code = *s++;
-            if (code == 1) { x = x0; y += font_height; continue; }      /* two-line verbs (inventory arrows) */
+            if (code == 1 || code == 8) { x = x0; y += font_height; continue; }   /* ScummVM drawString: 8 = newline in verbs */
             if (c == 0xFF && code != 2 && code != 3 && code != 8) s += 2;
             continue;
         }

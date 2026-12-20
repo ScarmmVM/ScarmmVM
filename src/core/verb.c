@@ -16,16 +16,30 @@ void verb_kill(int slot) {
     v->verbid = 0;
     v->curmode = 0;
     v->name[0] = 0;
+    plat_free(verb_long_name[slot]);
+    verb_long_name[slot] = 0;
     v->saveid = 0;
 }
 
+/* Names longer than Verb.name (dialogue choices) are kept whole here; Verb.name keeps the
+ * start. Outside Engine so that saves from before it existed still load (saved as an
+ * optional section, see save.c). */
+u8 *verb_long_name[NUM_VERBS];
+
+const u8 *verb_name(int slot) {
+    return verb_long_name[slot] ? verb_long_name[slot] : g.verbs[slot].name;
+}
+
 void verb_set_name(int slot, const u8 *s) {
-    int n;
+    int n, full;
+    plat_free(verb_long_name[slot]);
+    verb_long_name[slot] = 0;
     if (!s) { g.verbs[slot].name[0] = 0; return; }
-    n = scumm_str_len(s);
+    n = full = scumm_str_len(s);
     if (n > (int)sizeof g.verbs[slot].name - 1) n = sizeof g.verbs[slot].name - 1;
     memcpy(g.verbs[slot].name, s, n);
     g.verbs[slot].name[n] = 0;
+    if (full > n && (verb_long_name[slot] = plat_alloc(full + 1))) memcpy(verb_long_name[slot], s, full);
 }
 
 void verb_set_object(int room, int obj, int slot) {
@@ -54,16 +68,20 @@ void verbs_draw(void) {
     for (i = 1; i < NUM_VERBS; i++) {
         Verb *v = &g.verbs[i];
         int color, w, x;
-        u8 msg[160];
+        u8 msg[256];
+        const u8 *p;
+        int lines = 1;
         if (!v->verbid || v->saveid || !v->curmode || !v->name[0]) continue;
         color = v->curmode == 2 ? v->dimcolor : (i == verb_over && v->hicolor ? v->hicolor : v->color);
         /* ScummVM drawVerb: names may contain escapes (variables, object names) */
-        text_convert_message(v->name, msg, sizeof msg);
+        text_convert_message(verb_name(i), msg, sizeof msg);
         w = text_draw_verb(0, 0, 0, msg, color, v->charset);           /* measure */
         x = v->center ? v->x - w / 2 : v->x;
         text_draw_verb(g.fb, x, v->y, msg, color, v->charset);
+        for (p = msg; *p; p++)                                          /* clickable over all lines */
+            if ((*p == 0xFF || *p == 0xFE) && p[1]) { if (p[1] == 1 || p[1] == 8) lines++; p++; }
         v->x2 = x + w;
-        v->y2 = v->y + text_font_height();
+        v->y2 = v->y + text_font_height() * lines;
     }
 }
 

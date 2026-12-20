@@ -47,7 +47,7 @@ void scumm_present(u8 *buf) {
         for (i = 0; i < 32; i++) t[g.room_palette_map[i]] = g.room_palette_map[g.shadow[i]];
         while (p < end) { p[0] = t[p[0]]; p[1] = t[p[1]]; p[2] = t[p[2]]; p[3] = t[p[3]]; p += 4; }
     }
-    plat_present(buf, g.palettes[g.room]);
+    plat_present(buf, g.palettes[g.room_resource]);
 }
 
 /* ------------------------------------------------------------------ transitions */

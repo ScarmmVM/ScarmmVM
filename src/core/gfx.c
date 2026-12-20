@@ -158,7 +158,8 @@ static void update_masks(void) {
     u32 sig = 0;
     int i, p;
     if (num_zbuf < 2) return;
-    for (i = 1; i <= g.num_objects_in_room; i++) sig = sig * 31 + (object_visible(i) ? i : 0);
+    for (i = 1; i <= g.num_objects_in_room; i++)       /* visibility and position (drawObject moves) */
+        sig = sig * 31 + (object_visible(i) ? i + ((u32)g.objs[i].x << 8) + ((u32)g.objs[i].y << 20) : 0);
     if (sig == obj_state_sig) return;
     obj_state_sig = sig;
     for (p = 1; p < num_zbuf; p++) memcpy(eff_mask[p], room_mask[p], mask_strips * g.room_height);
