@@ -7,7 +7,7 @@ of *The Secret of Monkey Island*, at the game's full 10 frames per second, with 
 This repository contains **only the engine**. It contains no game data. To play, you need
 your own copy of the game, converted with an import tool:
 
-- **[ScarmmVM-mi1](https://github.com/scarmvm/scarmmvm-mi1)**: imports Monkey Island 1 from your Amiga disk images and
+- **[ScarmmVM-MI1](https://github.com/ScarmmVM/ScarmmVM-MI1)**: imports Monkey Island 1 from your Amiga disk images and
   builds a ready-to-run `!Monkey` application plus ADFS install floppies. **Start there.**
 
 ## Status
