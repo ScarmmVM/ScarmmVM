@@ -18,20 +18,49 @@ your own copy of the game, converted with an import tool:
 
 | | |
 |---|---|
-| Game | Monkey Island 1, Amiga (SCUMM v4), English 1.2. The intro and opening scenes play; a full play-through has not been done yet |
-| Graphics | Mode 13 (320×256, 256 colours). Room palettes fitted to VIDC's 16 registers at import time. Masks, scaling, text, verbs, inventory |
+| Game | Monkey Island 1, Amiga (SCUMM v4), English 1.2. Played on a real A3020 and play-tested through Parts I–III, with Part IV spot-checked using the testers' start-up codes. A complete start-to-finish play-through has not been done yet |
+| Graphics | 256 colours, room palettes fitted to VIDC's 16 registers at import time. On a VGA monitor or LCD: a 640×480, 60 Hz picture (see [Screen](#screen)); on a TV-resolution monitor: mode 13. Masks, scaling, text, verbs, inventory, room transition effects |
 | Sound | TFMX music and effects (a port of ScummVM's player), through 8 VIDC channels from a SoundDMA handler |
 | Saving | F5: save/load menu (9 slots, stored in `Data.Saves`) |
-| Tested on | Real A3020 (RISC OS 3.10, IDE hard disc), Arculator (A3020 configuration) |
+| Testing | Start-up codes jump to later points in the game, as LucasArts' testers did (see ScarmmVM-MI1's README) |
+| Tested on | Real A3020 (RISC OS 3.10, IDE hard disc) on a 5:4 LCD over VGA; Arculator (A3020 configuration) |
 
-Not done yet: room transition effects, some game-specific special effects, title-screen
-speed (about 4–9 fps, the game itself runs at 10), colour fine-tuning against real monitors.
+Known issues: the title screens run at about 4–9 fps (the game itself runs at 10). A few
+details are still unconfirmed against the original, such as the sentence line showing
+"Walk to" while a "Use … with …" action runs, and no hole being drawn after digging up the
+treasure. Please report anything else you find.
 
 ### Requirements on the Acorn
 
 - RISC OS 3.1 or later, 4 MB RAM (the game needs a 2.5 MB WimpSlot).
 - An ARM250 or faster. An ARM2 machine (A3000, A440) should run it, but more slowly. Untested.
 - About 3.2 MB on a hard disc, or HostFS in an emulator.
+
+## Screen
+
+On a VGA monitor or an LCD, ScarmmVM sets up a 60 Hz, 480-line picture itself (based on
+mode 27, with the game's 200 lines spread over the screen). Monitors and LCDs report it as
+640×480. `ScarmmVM$Display` chooses the shape; the importer writes it into `!Monkey.!Run`:
+
+| `ScarmmVM$Display` | Picture |
+|---|---|
+| `4:3` (or unset) | the game fills 480 lines: correct on a 4:3 screen |
+| `5:4` | 440 lines with thin black bars: correct on a 1280×1024 LCD |
+| `Letterbox` | 400 lines (exact 2× lines), bars at top and bottom |
+| `13` | plain mode 13, as on a TV-resolution monitor |
+
+If the monitor can't show mode 27 (a TV-resolution monitor), mode 13 is used automatically.
+
+## Settings
+
+Set these with `*Set` before starting the game (or in `!Monkey.!Run`):
+
+| | |
+|---|---|
+| `ScarmmVM$Display` | screen shape, see above |
+| `ScarmmVM$Stats 1` | start with the performance numbers shown (F10 toggles them) |
+| `ScarmmVM$NoSound 1` | no sound: about 20% more CPU for the game on an ARM250 |
+| `ScarmmVM$Dump 1` | debugging: on exit, write the engine state and a log of clicks and walks to `Data.Dump` |
 
 ## Controls
 
@@ -43,9 +72,6 @@ speed (about 4–9 fps, the game itself runs at 10), colour fine-tuning against 
 | F5 | Save / load / quit menu |
 | F10 | Show / hide the performance numbers at the top of the screen |
 | Ctrl-Q | Quit to RISC OS at once |
-
-`*Set ScarmmVM$NoSound 1` before starting turns sound off. That gives about 20% more CPU
-to the game on an ARM250.
 
 F10 shows two lines at the top of the screen: frames per second, the average engine time per
 frame, the time per phase (input, scripts, walking, room, actors, text, screen copy) in ms, and
@@ -87,7 +113,8 @@ src/plat/riscos/   RISC OS front end: screen, input, files, heap, SoundDMA handl
 src/plat/mac/      SDL2 front end for development
 src/install/       the floppy installer (copies Install.* from each disk to the hard disc)
 src/rt/            freestanding ARMv2 runtime
-test/              small RISC OS test programs (memtest checks the assembler copies)
+test/              small RISC OS test programs (memtest checks the assembler copies, disptest
+                   tries screen timings on a monitor)
 toolchain/         Dockerfile for the cross compiler
 dev/arculator/     patches that let scripts drive the Arculator emulator on macOS (input,
                    screenshots, disc changes over a socket), and dev/tools/arcctl.py
