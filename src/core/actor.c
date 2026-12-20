@@ -451,6 +451,11 @@ void actor_start_walk(Actor *a, int x, int y, int dir) {
         else r = adjust_xy_in_box(a, r.x, r.y);
         if (a->moving && a->walk_point3valid == (u8)dir && a->walkdest_x == r.x && a->walkdest_y == r.y) return;
     }
+    if (scumm_trace_input && a == &g.actors[g.vars[VAR_EGO]]) {
+        char b[96];
+        fmt(b, sizeof b, "walk ego from %d,%d box %d to %d,%d -> %d,%d box %d", a->x, a->y, a->cur_box, x, y, r.x, r.y, r.box);
+        plat_log(b);
+    }
     if (a->x == r.x && a->y == r.y) {
         if (dir != a->facing) actor_turn_to(a, dir);
         return;

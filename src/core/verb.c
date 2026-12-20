@@ -49,6 +49,8 @@ void verb_set_object(int room, int obj, int slot) {
 
 void verb_draw(int slot, int mode) { (void)slot; (void)mode; }
 
+int scumm_trace_input;                      /* debugging: log clicks and the ego's walks */
+
 static int find_verb_at(int x, int y) {
     int i;
     for (i = NUM_VERBS - 1; i > 0; i--) {
@@ -101,6 +103,11 @@ void check_exec_verbs(void) {
     } else if (g.clicked) {
         int over = find_verb_at(g.mouse_x, g.mouse_y);
         code = (g.clicked & BTN_SELECT) ? 1 : 2;
+        if (scumm_trace_input) {
+            char b[80];
+            fmt(b, sizeof b, "click %d,%d verb %d code %d", g.mouse_x, g.mouse_y, over ? g.verbs[over].verbid : 0, code);
+            plat_log(b);
+        }
         if (over) run_input_script(1, g.verbs[over].verbid, code);
         else {
             int in_main = g.mouse_y >= g.screen_top && g.mouse_y < g.screen_top + g.screen_height;

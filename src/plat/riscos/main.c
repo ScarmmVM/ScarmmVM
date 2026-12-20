@@ -181,11 +181,25 @@ void plat_poll(PlatInput *in) {
     int r[6] = { 0 };
     memset(in, 0, sizeof *in);
     swix(OS_Mouse, r);
+    if (scumm_trace_input && r[2]) {
+        static int last;
+        if (r[2] != last) { char b[64]; fmt(b, sizeof b, "OS_Mouse %d,%d buttons %d", r[0], r[1], r[2]); plat_log(b); }
+        last = r[2];
+    }
     /* 4 OS units a pixel across; down, 4 a line in mode 13 and 2 in the VGA mode; origin bottom left */
     in->mouse_x = r[0] / 4;
     if (vga) {      /* mode 27 units: 2 a pixel; the pointer shows VGA_POINTER_DX pixels right */
-        in->mouse_x = (r[0] + 2 * VGA_POINTER_DX) / 2;
-        in->mouse_y = ((959 - r[1]) / 2 - game_top) * 200 / game_lines;
+        /* The mouse x can be negative here (left of the box's origin), and RISC OS 3.10 then
+           returns y = 0 for clicks read from the mouse buffer, so take the position from
+           OS_Word 21,4 (the current mouse position, signed 16-bit) and only the buttons
+           from OS_Mouse. */
+        u8 blk[5] = { 4 };
+        int q[6] = { 21, (int)blk }, mx, my;
+        swix(0x07, q);
+        mx = (s16)(blk[1] | blk[2] << 8);
+        my = (s16)(blk[3] | blk[4] << 8);
+        in->mouse_x = (mx + 2 * VGA_POINTER_DX) / 2;
+        in->mouse_y = ((959 - my) / 2 - game_top) * 200 / game_lines;
     } else in->mouse_y = (1023 - r[1]) / 4 - 28;
     if (in->mouse_x < 0) in->mouse_x = 0;
     if (in->mouse_x > 319) in->mouse_x = 319;
@@ -335,10 +349,15 @@ void plat_frame_start(void) { frame_start = plat_millis(); }
 void plat_audio_stop(void);             /* sound.c */
 
 /* ------------------------------------------------------------------ debug */
-static char logbuf[4096];
+static char logbuf[16384];
 static int loglen;
 
 void plat_log(const char *s) {
+    if (loglen + (int)strlen(s) + 2 > (int)sizeof logbuf) {     /* full: keep the newer half */
+        int half = sizeof logbuf / 2;
+        memmove(logbuf, logbuf + loglen - half, half);
+        loglen = half;
+    }
     while (*s && loglen < (int)sizeof logbuf - 2) logbuf[loglen++] = *s++;
     if (loglen < (int)sizeof logbuf - 1) logbuf[loglen++] = '\n';
     logbuf[loglen] = 0;
@@ -474,11 +493,16 @@ int main(void) {
     select_screen();
     screen = read_screen_base();
     show_stats = sysvar_set("ScarmmVM$Stats");
+    scumm_trace_input = sysvar_set("ScarmmVM$Dump");    /* with the dump: log clicks and walks too */
     memset(screen, 0, 320 * screen_rows);
     os_byte(106, 1, 0);                   /* show the mouse pointer */
 
     scumm_main();
 
+    if (sysvar_set("ScarmmVM$Dump")) {       /* debugging: engine state to <datadir>.Dump on exit */
+        scumm_dump_state();
+        plat_write("Dump", logbuf, loglen);
+    }
     restore_screen();
     {
         char *p;

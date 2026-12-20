@@ -245,3 +245,21 @@ What MI1 (Amiga) actually uses, from the disassembly of every script:
 - Still to confirm on the real A3020: a night scene (dock/Lookout) at lift 0.
 - lift(v, 0) used to return 0 (black), so the old lift-test disk's "lift 0" pages were useless.
 - Palette fitting now also counts object image pixels (the forest is all objects).
+
+## VGA screen and the mouse (2026-12-20)
+- On VGA/multisync monitors the RISC OS build starts from mode 27 and rewrites the VIDC line
+  registers for 320 pixels at 12 MHz, 8 bpp (see select_screen in src/plat/riscos/main.c).
+  RISC OS still drives the pointer, which appears 72 pixels right of where mode 27 would put
+  it, so the mouse box runs from x = -72 pixels.
+- RISC OS 3.10 returns y = 0 from OS_Mouse for buffered button events when x is negative.
+  Clicks in the leftmost 72 game pixels then landed on the bottom row: the left verb column
+  could not be selected and objects there could not be clicked. The position is therefore
+  read with OS_Word 21,4 (current mouse position, signed 16-bit); OS_Mouse supplies only the
+  buttons.
+- Debugging on RISC OS: `*Set ScarmmVM$Dump 1` before running. Quitting (Ctrl-Q) then writes
+  the engine state (ego, input, cutscenes, inventory, script slots, boxes, room objects) and a
+  log of clicks, ego walks and raw mouse button reads to `<datadir>.Dump`. A save from a real
+  machine loads in Arculator with the same build, so a save copied off on a floppy can be
+  examined this way.
+- MI1 uses spare actor numbers as containers: an object owned by 13 is in the kitchen pot, for
+  example, so an owner other than the ego is not necessarily a bug.

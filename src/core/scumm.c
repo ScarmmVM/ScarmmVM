@@ -1,5 +1,6 @@
 /* Engine start-up and main loop (ScummVM ScummEngine::go / scummLoop, v4 order). */
 #include "scumm.h"
+#include "box.h"
 
 #define VAR_V5_TALK_STRING_Y 54
 
@@ -135,8 +136,19 @@ void scumm_dump_state(void) {
     LOG("  vars 100-112: %d %d %d %d %d %d %d %d %d %d %d %d %d", g.vars[100], g.vars[101], g.vars[102],
         g.vars[103], g.vars[104], g.vars[105], g.vars[106], g.vars[107], g.vars[108], g.vars[109],
         g.vars[110], g.vars[111], g.vars[112]);
+    LOG("  mouse %d,%d buttons %d", g.mouse_x, g.mouse_y, g.buttons);
+    LOG("  ego %d userput %d cursor %d verbscript %d sentscript %d sentence %d %d %d",
+        g.vars[VAR_EGO], g.userput, g.cursor_state, g.vars[VAR_VERB_SCRIPT], g.vars[VAR_SENTENCE_SCRIPT],
+        g.sentence_num ? g.sentence[g.sentence_num - 1].verb : 0,
+        g.sentence_num ? g.sentence[g.sentence_num - 1].objectA : 0, g.sentence_num ? g.sentence[g.sentence_num - 1].objectB : 0);
+    for (i = 0; i < g.cutscene_sp && i < NUM_CUTSCENE; i++)
+        LOG("  cutscene %d: script %d data %d", i + 1, g.cutscene_script[i + 1], g.cutscene_data[i + 1]);
+    for (i = 0; i < NUM_INVENTORY; i++)
+        if (g.inventory[i]) LOG("  inventory %d: object %d owner %d", i, g.inventory[i], get_owner(g.inventory[i]));
     for (i = 1; i < NUM_ACTORS; i++) {
         Actor *a = &g.actors[i];
+        if (i == g.vars[VAR_EGO] && !(a->room == g.room && a->visible))
+            LOG("  ego actor %d: room %d visible %d at %d,%d costume %d", i, a->room, a->visible, a->x, a->y, a->costume);
         if (a->room == g.room && a->visible)
             LOG("  actor %d: costume %d at %d,%d elev %d box %d scale %d ignoreBoxes %d",
                 i, a->costume, a->x, a->y, a->elevation, a->cur_box, a->scalex, a->ignoreBoxes);
@@ -147,6 +159,12 @@ void scumm_dump_state(void) {
         LOG("  slot %d: script %d where %d status %x offs %x delay %d freeze %d cutscene %d",
             i, s->number, s->where, s->status, (int)s->offs, (int)s->delay, s->freezeCount, s->cutsceneOverride);
     }
+    for (i = 0; i < box_num(); i++)
+        LOG("  box %d flags %x", i, box_get_flags(i));
+    for (i = 1; i < NUM_LOCAL_OBJECTS; i++)
+        if (g.objs[i].id)
+            LOG("  obj %d at %d,%d size %d,%d state %d owner %d class %x", g.objs[i].id, g.objs[i].x, g.objs[i].y,
+                g.objs[i].width, g.objs[i].height, g.objs[i].state, get_owner(g.objs[i].id), (int)g.class_data[g.objs[i].id]);
 }
 
 void scumm_main(void) {

@@ -329,6 +329,8 @@ int  text_font_height(void);
 int  text_have_msg(void);
 void text_convert_message(const u8 *src, u8 *dst, int size);
 void scumm_main(void);
+void scumm_dump_state(void);            /* debugging: engine state through plat_log */
+extern int scumm_trace_input;           /* debugging: log clicks and the ego's walks */
 void actor_animate_frame(Actor *a, int f);
 void text_print_string(int slot, const u8 *msg);
 void text_init_charset(int n);
