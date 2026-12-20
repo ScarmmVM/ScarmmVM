@@ -220,3 +220,18 @@ A3020, 4 MB RAM, IDE hard disk, RISC OS 3.10. Install floppies are written with 
   indices, keyed by picture address; costume data is never freed). Title now 10 fps, actors ~47–53 ms.
   Pixel-identical to the RLE path on 13 test frames (title, Lookout, dock walking both ways);
   `-DSCARM_NO_PCACHE` builds the old path for comparisons.
+
+## Room effects and palette commands (src/core/effects.c)
+What MI1 (Amiga) actually uses, from the disassembly of every script:
+- `oldRoomEffect setEffect(-32383)` (129/129, instant) 42×, `setEffect(257)` (iris out/in) 2×.
+  Implemented as ScummVM fadeOut/fadeIn/transitionEffect, all six wipe tables; Amiga timing
+  (ceil(VAR_FADE_DELAY/4) × 10 ms per step). Effect 129 shows a black room area during the room change.
+- `roomOps setPalColor(a, b)` 10× (room 29 flashes, room 48 blinking sign): shadow palette, applied as a
+  pixel-byte translation of the finished frame in `scumm_present` (only while not the identity).
+- `roomOps roomColor` 190×: sets _roomPalette[0..15], which the Amiga strip codec never reads
+  (it uses entries 16–31), so it has no visible effect in ScummVM either. Left as a no-op.
+- `lights 11 0 0` 4×: sets VAR_CURRENT_LIGHTS. Never used: shake, intensity, fades (roomOps 10),
+  scale slots (roomOps 7), loadFlObject.
+- Mac test hook: `SCARM_FX=frame:value` sets the room-change effects (e.g. 257 for the iris).
+- Note for Mac screenshot comparisons: each instant room change adds one present, so `SCARM_SHOTS`
+  frame numbers after a room change are one higher than before this change.

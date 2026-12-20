@@ -39,7 +39,7 @@
 /* ------------------------------------------------------------------ well-known variables (v4) */
 enum {
     VAR_KEYPRESS = 0, VAR_EGO = 1, VAR_CAMERA_POS_X = 2, VAR_HAVE_MSG = 3, VAR_ROOM = 4,
-    VAR_OVERRIDE = 5, VAR_MACHINE_SPEED = 6, VAR_ME = 7, VAR_NUM_ACTOR = 8, VAR_CURRENTDRIVE = 10,
+    VAR_OVERRIDE = 5, VAR_MACHINE_SPEED = 6, VAR_ME = 7, VAR_NUM_ACTOR = 8, VAR_CURRENT_LIGHTS = 9, VAR_CURRENTDRIVE = 10,
     VAR_TMR_1 = 11, VAR_TMR_2 = 12, VAR_TMR_3 = 13, VAR_MUSIC_TIMER = 14,
     VAR_ACTOR_RANGE_MIN = 15, VAR_ACTOR_RANGE_MAX = 16, VAR_CAMERA_MIN_X = 17, VAR_CAMERA_MAX_X = 18,
     VAR_TIMER_NEXT = 19, VAR_VIRT_MOUSE_X = 20, VAR_VIRT_MOUSE_Y = 21, VAR_ROOM_RESOURCE = 22,
@@ -196,6 +196,10 @@ typedef struct {
     int screen_top, screen_height;       /* main room area (setScreen) */
     int full_redraw;
     u8  room_palette_map[32];            /* SCUMM colour -> pixel byte for the current room */
+    u8  shadow[32];                      /* roomOps setPalColor: colour c is shown as shadow[c] */
+    int shadow_active;                   /* shadow is not the identity */
+    int switch_effect, switch_effect2;   /* oldRoomEffect: fade-in / fade-out effect for room changes */
+    int new_effect, do_effect, screen_effect_flag;
     u8  fb[SCREEN_W * SCREEN_H] __attribute__((aligned(4)));
 
     /* input */
@@ -282,6 +286,12 @@ void room_reload(void);
 /* gfx.c */
 void gfx_decode_room(void);
 void gfx_draw_frame(void);
+/* effects.c: room transitions (ScummVM fadeIn/fadeOut/transitionEffect) and the shadow palette */
+void scumm_present(u8 *buf);
+void fx_fade_in(int effect);
+void fx_fade_out(int effect);
+void fx_set_shadow(int from, int to);
+void fx_reset_shadow(void);
 const u8 *gfx_actor_mask(Actor *a, int *pitch);
 
 /* actor.c */

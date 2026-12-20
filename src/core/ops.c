@@ -470,7 +470,7 @@ static void op_roomOps(void) {
         break;
     case 2: a = vw(P1); b = vw(P2); LOG("roomOps: room color %d %d", a, b); break;
     case 3: a = vw(P1); b = vw(P2); init_screens(a, b); break;
-    case 4: a = vw(P1); b = vw(P2); (void)a; (void)b; break;   /* shadow palette: unused visually here */
+    case 4: a = vw(P1); b = vw(P2); fx_set_shadow(a, b); break;   /* setPalColor: show colour b as a */
     case 5: case 6: break;                          /* shake on/off */
     case 7: a = vb(P1); b = vb(P2); g.opcode = fetch_byte(); c = vb(P1); d = vb(P2);
             g.opcode = fetch_byte(); vb(P2); (void)a; (void)b; (void)c; (void)d; break;
@@ -487,14 +487,23 @@ static void op_roomOps(void) {
 
 static void op_oldRoomEffect(void) {
     g.opcode = fetch_byte();
-    if ((g.opcode & 0x1F) == 3) vw(P1);             /* room switch effects: TODO */
+    if ((g.opcode & 0x1F) == 3) {
+        int a = vw(P1);
+        if (a) { g.switch_effect = a & 0xFF; g.switch_effect2 = (a >> 8) & 0xFF; }
+        else fx_fade_in(g.new_effect);
+    }
 }
 
 static void op_setCameraAt(void) { camera_set_at_ex(vw(P1)); }
 static void op_panCameraTo(void) { camera_pan_to(vw(P1)); }
 static void op_actorFollowCamera(void) { actor_follow_camera(vb(P1)); }
 
-static void op_lights(void) { vb(P1); fetch_byte(); fetch_byte(); g.full_redraw = 1; }
+static void op_lights(void) {
+    int a = vb(P1), b = fetch_byte(), c = fetch_byte();
+    (void)b;
+    if (c == 0) g.vars[VAR_CURRENT_LIGHTS] = a;     /* c == 1 (flashlight size) is v1/v2 only */
+    g.full_redraw = 1;
+}
 
 static void op_matrixOps(void) {
     int a, b;

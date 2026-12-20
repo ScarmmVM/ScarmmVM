@@ -160,6 +160,8 @@ void start_scene(int room) {
     int i;
     if (g.trace) LOG("startScene %d", room);
     stop_talk();
+    fx_fade_out(g.switch_effect2);
+    g.new_effect = g.switch_effect;
     if (g.cur != 0xFF) {
         ScriptSlot *s = &g.slot[g.cur];
         if (s->where == WIO_ROOM || s->where == WIO_FLOBJECT || s->where == WIO_LOCAL) g.cur = 0xFF;
@@ -170,6 +172,8 @@ void start_scene(int room) {
 
     g.vars[VAR_ROOM] = room;
     g.full_redraw = 1;
+    fx_reset_shadow();
+    g.do_effect = 1;
     g.room = room;
     g.room_resource = room;
     g.vars[VAR_ROOM_RESOURCE] = room;

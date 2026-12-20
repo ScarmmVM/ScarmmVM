@@ -2,7 +2,6 @@
 #include "scumm.h"
 
 #define VAR_V5_TALK_STRING_Y 54
-#define VAR_CURRENT_LIGHTS   9
 
 /* ScummVM: text slot defaults (scumm.cpp, v4 branch). */
 static void reset_strings(void) {
@@ -91,7 +90,8 @@ static void scumm_loop(int delta) {
         gfx_draw_frame();
     }
     prof_t = plat_millis();
-    plat_present(g.fb, g.palettes[g.room]);
+    if (g.do_effect) { g.do_effect = 0; fx_fade_in(g.new_effect); }
+    scumm_present(g.fb);
     PROF(PROF_PRESENT);
     g.camera_last_x = g.camera_x;
     g.frame++;
@@ -153,6 +153,8 @@ void scumm_main(void) {
     text_init();
     sound_init();
     reset_vars();
+    g.new_effect = 129;
+    fx_reset_shadow();
     reset_strings();
     init_screens(16, 144);
     memset(args, 0, sizeof args);

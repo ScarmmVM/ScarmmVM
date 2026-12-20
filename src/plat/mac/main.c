@@ -8,6 +8,8 @@
  *   SCARM_SHOTS=f1,f2,...        save frameNNNNN.png at these frames into $SCARM_SHOTDIR (default shots)
  *   SCARM_TRACE=1                trace every opcode
  *   SCARM_KEYS=f:code,...        inject a key (ASCII, or 315+ for F1...) at frame f
+ *   SCARM_FX=f:effect            at frame f, set the room-change effects as oldRoomEffect would
+ *                                (e.g. 257 = iris out and in, -32383 = instant)
  *   SCARM_CLICKS=f:x:y[:b],...   at frame f move to (x, y) and press buttons b (default 1 = select,
  *                                0 = just move, 2 = adjust)
  */
@@ -28,6 +30,7 @@ static int shots[64], nshots;
 static struct { int frame, x, y, b; } clicks[64];
 static struct { int frame, key, used; } keys[64];
 static int nkeys;
+static int fx_frame = -1, fx_value;
 static int nclicks;
 static u32 fake_ms;
 
@@ -149,6 +152,7 @@ void plat_poll(PlatInput *in) {
         buttons = 0;
         for (i = 0; i < nkeys; i++)
             if (keys[i].frame == frame_no && !keys[i].used) { in->key = keys[i].key; keys[i].used = 1; break; }
+        if (fx_frame == frame_no) { g.switch_effect = fx_value & 0xFF; g.switch_effect2 = (fx_value >> 8) & 0xFF; fx_frame = -1; }
         for (i = 0; i < nclicks; i++)
             if (clicks[i].frame == frame_no) { mouse_x = clicks[i].x; mouse_y = clicks[i].y; buttons = clicks[i].b; }
     }
@@ -270,6 +274,7 @@ int main(int argc, char **argv) {
             while (*e && *e != ',') e++;
             if (*e) e++;
         }
+    if ((e = getenv("SCARM_FX"))) { fx_frame = atoi(e); if ((e = strchr(e, ':'))) fx_value = atoi(e + 1); }
     if ((e = getenv("SCARM_KEYS")))
         while (*e && nkeys < 64) {
             sscanf(e, "%d:%d", &keys[nkeys].frame, &keys[nkeys].key);
