@@ -59,7 +59,7 @@ Set these with `*Set` before starting the game (or in `!Monkey.!Run`):
 |---|---|
 | `ScarmmVM$Display` | screen shape, see above |
 | `ScarmmVM$Stats 1` | start with the performance numbers shown (F10 toggles them) |
-| `ScarmmVM$NoSound 1` | no sound: about 20% more CPU for the game on an ARM250 |
+| `ScarmmVM$NoSound 1` | no sound. Only for troubleshooting or measuring speed: the music is a big part of what makes this game, and of what makes the Amiga version special. It frees about 20% of the ARM250's time |
 | `ScarmmVM$Dump 1` | debugging: on exit, write the engine state and a log of clicks and walks to `Data.Dump` |
 
 ## Controls
@@ -131,6 +131,10 @@ docs/NOTES.md      engineering notes: data formats, VIDC details, performance, d
 
 *The Secret of Monkey Island* and the SCUMM system were created by **Ron Gilbert** (SCUMM with
 Aric Wilmunder) at Lucasfilm Games. ScarmmVM is a new interpreter for his game data.
+
+The music was composed by **Michael Land**, with **Barney Jones** and **Andy Newell** of
+earwax productions and **Patric Mundy**. The Amiga version's sounds and music, which
+ScarmmVM plays, are by **Chris Hülsbeck** and **Rudolf Stember** of Rainbow Arts.
 
 ScarmmVM follows the behaviour of [ScummVM](https://www.scummvm.org)'s SCUMM engine and its
 TFMX player, and parts are ports of that code. It is therefore licensed under the GNU
