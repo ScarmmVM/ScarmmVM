@@ -90,7 +90,16 @@ dev/arculator/     patches that let scripts drive the Arculator emulator on macO
 docs/NOTES.md      engineering notes: data formats, VIDC details, performance, decisions
 ```
 
+## Thanks
+
+- **In memory of Chris Curry**, who co-founded Acorn Computers with Hermann Hauser.
+- **Sophie Wilson** and **Steve Furber**, who designed the ARM processor (and the BBC Micro
+  before it). ScarmVM runs on the ARM250 in the A3020, a descendant of their 1985 design.
+
 ## Credits and licence
+
+*The Secret of Monkey Island* and the SCUMM system were created by **Ron Gilbert** (SCUMM with
+Aric Wilmunder) at Lucasfilm Games. ScarmVM is a new interpreter for his game data.
 
 ScarmVM follows the behaviour of [ScummVM](https://www.scummvm.org)'s SCUMM engine and its
 TFMX player, and parts are ports of that code. It is therefore licensed under the GNU
