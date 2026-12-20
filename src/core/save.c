@@ -99,8 +99,21 @@ int load_game(int slot) {
 
     /* reload the room without running its scripts, then restore its box data */
     if (g.room) {
-        int keep_cam = g.camera_x, keep_dest = g.camera_dest_x;
+        static s16 pos[NUM_LOCAL_OBJECTS][5];   /* id, x, y, walk_x, walk_y as saved */
+        int keep_cam = g.camera_x, keep_dest = g.camera_dest_x, j;
+        for (i = 0; i < NUM_LOCAL_OBJECTS; i++) {
+            pos[i][0] = g.objs[i].id; pos[i][1] = g.objs[i].x; pos[i][2] = g.objs[i].y;
+            pos[i][3] = g.objs[i].walk_x; pos[i][4] = g.objs[i].walk_y;
+        }
         room_reload();
+        /* drawObject can move objects (the forest is built that way): keep the saved positions */
+        for (i = 1; i < NUM_LOCAL_OBJECTS; i++)
+            for (j = 1; j < NUM_LOCAL_OBJECTS; j++)
+                if (g.objs[i].id && g.objs[i].id == pos[j][0]) {
+                    g.objs[i].x = pos[j][1]; g.objs[i].y = pos[j][2];
+                    g.objs[i].walk_x = pos[j][3]; g.objs[i].walk_y = pos[j][4];
+                    break;
+                }
         g.camera_x = keep_cam;
         g.camera_dest_x = keep_dest;
     }

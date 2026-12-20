@@ -20,14 +20,27 @@ void put_state(int obj, int state) {
     if (obj >= 0 && obj < NUM_GLOBAL_OBJECTS) g.state[obj] = state;
 }
 
+/* ScummVM getClass/putClass for small-header (v4) games: the engine asks with the v5 class
+ * numbers, which v4 data stores elsewhere (untouchable 32 -> 24, player 31 -> 23,
+ * x-flip 30 -> 19, y-flip 29 -> 18). */
+static int v4_class(int cls) {
+    switch (cls) {
+    case 32: return 24;
+    case 31: return 23;
+    case 30: return 19;
+    case 29: return 18;
+    default: return cls;
+    }
+}
+
 int get_class(int obj, int cls) {
-    cls &= 0x7F;
+    cls = v4_class(cls & 0x7F);
     if (obj < 0 || obj >= NUM_GLOBAL_OBJECTS || cls < 1 || cls > 32) return 0;
     return (g.class_data[obj] >> (cls - 1)) & 1;
 }
 
 void put_class(int obj, int cls, int set) {
-    cls &= 0x7F;
+    cls = v4_class(cls & 0x7F);
     if (obj < 0 || obj >= NUM_GLOBAL_OBJECTS || cls < 1 || cls > 32) return;
     if (set) g.class_data[obj] |= 1u << (cls - 1);
     else g.class_data[obj] &= ~(1u << (cls - 1));
