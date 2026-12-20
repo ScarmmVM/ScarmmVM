@@ -37,13 +37,15 @@ speed (about 4–9 fps, the game itself runs at 10), colour fine-tuning against 
 | Escape | Skip a cutscene (when the game allows it) |
 | `.` | Skip the current line of dialogue |
 | F5 | Save / load / quit menu |
+| F10 | Show / hide the performance numbers at the top of the screen |
 | Ctrl-Q | Quit to RISC OS at once |
 
 `*Set ScarmVM$NoSound 1` before starting turns sound off. That gives about 20% more CPU
 to the game on an ARM250.
 
-The two lines at the top of the screen show frames per second, the average engine time per
-frame and the time per phase (input, scripts, walking, room, actors, text, screen copy), in ms.
+F10 shows two lines at the top of the screen: frames per second, the average engine time per
+frame, the time per phase (input, scripts, walking, room, actors, text, screen copy) in ms, and
+sound buffer refills per second (75 is right). `*Set ScarmVM$Stats 1` starts with them shown.
 
 ## Building
 

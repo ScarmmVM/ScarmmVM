@@ -123,6 +123,22 @@ void plat_sleep_until(u32 ms) {
     while ((s32)(ms - plat_millis()) > 0) {}
 }
 
+/* ------------------------------------------------------------------ stats display */
+static int old_fx225 = 1, old_fx221 = 1;    /* key settings to restore on exit */
+static int show_stats;                      /* F10, or *Set ScarmVM$Stats 1 to start with it on */
+
+static void toggle_stats(void) {
+    show_stats = !show_stats;
+    if (!show_stats && screen) memset(screen, 0, 320 * 16);    /* clear the two text rows */
+}
+
+static int sysvar_set(const char *name) {
+    char buf[8];
+    int r[6] = { (int)name, (int)buf, sizeof buf, 0, 0 };
+    if (swix(0x23, r)) return 0;            /* OS_ReadVarVal: error if not set */
+    return r[2] > 0;
+}
+
 /* ------------------------------------------------------------------ input */
 void plat_poll(PlatInput *in) {
     int r[6] = { 0 };
@@ -142,6 +158,7 @@ void plat_poll(PlatInput *in) {
     swix(OS_Byte, r);
     if (r[2] == 0) {
         if (r[1] == 17) in->quit = 1;            /* Ctrl-Q quits back to RISC OS */
+        else if (r[1] == 0xCA) toggle_stats();   /* F10 shows/hides the performance numbers */
         else if (r[1] >= 0x81 && r[1] <= 0x89) in->key = 314 + (r[1] - 0x80);   /* F1-F9 (ScummVM codes) */
         else in->key = r[1];
     }
@@ -156,6 +173,14 @@ static u32 fps_t0, fps_frames, fps_busy, frame_start;
 static void show_fps(void) {
     u32 now = plat_millis();
     fps_frames++;
+    if (!show_stats) {                      /* keep the counters fresh for when it is turned on */
+        if (now - fps_t0 >= 2000) {
+            int i;
+            for (i = 0; i < PROF_N; i++) prof_ms[i] = 0;
+            fps_t0 = now; fps_frames = 0; fps_busy = 0;
+        }
+        return;
+    }
     if (now - fps_t0 >= 2000) {
         char buf[48];
         static const u8 home[] = { 31, 0, 0 };
@@ -223,7 +248,8 @@ void plat_log(const char *s) {
 static void restore_screen(void) {
     static const u8 m[] = { 22, 12, 20 };
     plat_audio_stop();                     /* put the system sound handler back first */
-    os_byte(225, 1, 0);                    /* function keys back to *Key strings */
+    os_byte(225, old_fx225, 0);            /* function keys back as they were (normally *Key strings) */
+    os_byte(221, old_fx221, 0);
     os_byte(229, 0, 0);
     os_writen(m, sizeof m);
 }
@@ -261,9 +287,11 @@ int main(void) {
     *d = 0;
 
     os_byte(229, 1, 0);                   /* Escape is a key, not an event */
-    os_byte(225, 0x80, 0);                /* F1-F9 return &81-&89 instead of *Key strings */
+    old_fx225 = os_byte(225, 0x80, 0) & 0xFF;   /* F1-F9 return &81-&89 instead of *Key strings */
+    old_fx221 = os_byte(221, 0xC0, 0) & 0xFF;   /* F10-F12 return &CA-&CC */
     { static const u8 m[] = { 22, 13, 23, 1, 0, 0, 0, 0, 0, 0, 0, 0 }; os_writen(m, sizeof m); }
     screen = read_screen_base();
+    show_stats = sysvar_set("ScarmVM$Stats");
     memset(screen, 0, 320 * 256);
     os_byte(106, 1, 0);                   /* show the mouse pointer */
 

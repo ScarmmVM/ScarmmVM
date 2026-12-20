@@ -8,6 +8,8 @@
  *   SCARM_SHOTS=f1,f2,...        save frameNNNNN.png at these frames into $SCARM_SHOTDIR (default shots)
  *   SCARM_TRACE=1                trace every opcode
  *   SCARM_KEYS=f:code,...        inject a key (ASCII, or 315+ for F1...) at frame f
+ *   SCARM_LOAD=slot              load saved game <slot> (from <datadir>/Saves) at the first frame
+ *   SCARM_SAVE=f:slot,...        save the game into <slot> at frame f (no menu)
  *   SCARM_FX=f:effect            at frame f, set the room-change effects as oldRoomEffect would
  *                                (e.g. 257 = iris out and in, -32383 = instant)
  *   SCARM_CLICKS=f:x:y[:b],...   at frame f move to (x, y) and press buttons b (default 1 = select,
@@ -30,7 +32,9 @@ static int shots[64], nshots;
 static struct { int frame, x, y, b; } clicks[64];
 static struct { int frame, key, used; } keys[64];
 static int nkeys;
-static int fx_frame = -1, fx_value;
+static int fx_frame = -1, fx_value, load_slot;
+static struct { int frame, slot; } saves[16];
+static int nsaves;
 static int nclicks;
 static u32 fake_ms;
 
@@ -152,6 +156,14 @@ void plat_poll(PlatInput *in) {
         buttons = 0;
         for (i = 0; i < nkeys; i++)
             if (keys[i].frame == frame_no && !keys[i].used) { in->key = keys[i].key; keys[i].used = 1; break; }
+        if (load_slot && frame_no >= 1) {
+            fprintf(stderr, "harness: load slot %d: %s\n", load_slot, load_game(load_slot) ? "ok" : "FAILED");
+            load_slot = 0;
+        }
+        for (i = 0; i < nsaves; i++)
+            if (saves[i].frame == frame_no)
+                fprintf(stderr, "harness: save slot %d at frame %d: %s\n", saves[i].slot, frame_no,
+                        save_game(saves[i].slot) ? "ok" : "FAILED");
         if (fx_frame == frame_no) { g.switch_effect = fx_value & 0xFF; g.switch_effect2 = (fx_value >> 8) & 0xFF; fx_frame = -1; }
         for (i = 0; i < nclicks; i++)
             if (clicks[i].frame == frame_no) { mouse_x = clicks[i].x; mouse_y = clicks[i].y; buttons = clicks[i].b; }
@@ -273,6 +285,12 @@ int main(int argc, char **argv) {
             nclicks++;
             while (*e && *e != ',') e++;
             if (*e) e++;
+        }
+    if ((e = getenv("SCARM_LOAD"))) load_slot = atoi(e);
+    if ((e = getenv("SCARM_SAVE")))
+        for (; *e && nsaves < 16; ) {
+            saves[nsaves].frame = atoi(e); while (*e && *e != ':') e++; if (*e) e++;
+            saves[nsaves++].slot = atoi(e); while (*e && *e != ',') e++; if (*e) e++;
         }
     if ((e = getenv("SCARM_FX"))) { fx_frame = atoi(e); if ((e = strchr(e, ':'))) fx_value = atoi(e + 1); }
     if ((e = getenv("SCARM_KEYS")))
