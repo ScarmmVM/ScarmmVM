@@ -1,10 +1,10 @@
-/* ScarmVM RISC OS front end (A3020, RISC OS 3.10).
- *   scarmvm <datadir> [code]   e.g. HostFS:$.!Monkey.Data 2222 (code: start-up jump, see the importer README)
+/* ScarmmVM RISC OS front end (A3020, RISC OS 3.10).
+ *   scarmmvm <datadir> [code]   e.g. HostFS:$.!Monkey.Data 2222 (code: start-up jump, see the importer README)
  *
  * Screen: where RISC OS offers mode 27 (VGA and multisync monitors), a 320 x 480, 256-colour,
  * 60 Hz screen, which LCDs show as 640 x 480: mode 27's 525-line frame with the video chip's
  * line changed to mode 13's (12 MHz, 320 pixels, 8 bits a pixel; see select_screen). The 200
- * game lines are spread over ScarmVM$Display lines of it:
+ * game lines are spread over ScarmmVM$Display lines of it:
  *   unset or 4:3  480 lines, fills a 4:3 screen
  *   5:4           440 lines, right shape on 1280 x 1024 panels (measured)
  *   Letterbox     400 lines (every line doubled)
@@ -151,7 +151,7 @@ void plat_sleep_until(u32 ms) {
 
 /* ------------------------------------------------------------------ stats display */
 static int old_fx225 = 1, old_fx221 = 1;    /* key settings to restore on exit */
-static int show_stats;                      /* F10, or *Set ScarmVM$Stats 1 to start with it on */
+static int show_stats;                      /* F10, or *Set ScarmmVM$Stats 1 to start with it on */
 static int border_black;                    /* pixel byte that is black in the current palette */
 
 static void toggle_stats(void) {
@@ -387,7 +387,7 @@ static void mouse_box(int l, int b, int r, int t) {
 static void select_screen(void) {
     char buf[16];
     int lines = 480, y, r[6];
-    if (sysvar_read("ScarmVM$Display", buf, sizeof buf) > 0) {
+    if (sysvar_read("ScarmmVM$Display", buf, sizeof buf) > 0) {
         if (buf[0] == '1' && buf[1] == '3' && !buf[2]) lines = 0;
         else if (buf[0] == '5' && buf[1] == ':' && buf[2] == '4' && !buf[3]) lines = 440;   /* measured on a 1280 x 1024 panel */
         else if (buf[0] == 'L' || buf[0] == 'l') lines = 400;
@@ -457,7 +457,7 @@ int main(void) {
     tail = (const char *)r[0];
     while (*tail > ' ') tail++;
     while (*tail == ' ') tail++;
-    if (*tail < ' ') { os_write0("usage: scarmvm <datadir>"); os_newline(); return 1; }
+    if (*tail < ' ') { os_write0("usage: scarmmvm <datadir>"); os_newline(); return 1; }
     while (*tail > ' ' && d < datadir + sizeof datadir - 1) *d++ = *tail++;
     *d = 0;
     while (*tail == ' ') tail++;                /* optional start-up jump code, e.g. 2222 */
@@ -473,7 +473,7 @@ int main(void) {
     old_fx221 = os_byte(221, 0xC0, 0) & 0xFF;   /* F10-F12 return &CA-&CC */
     select_screen();
     screen = read_screen_base();
-    show_stats = sysvar_set("ScarmVM$Stats");
+    show_stats = sysvar_set("ScarmmVM$Stats");
     memset(screen, 0, 320 * screen_rows);
     os_byte(106, 1, 0);                   /* show the mouse pointer */
 

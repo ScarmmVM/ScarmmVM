@@ -1,5 +1,5 @@
 /* Save/load and the F5 menu. The Amiga release draws its save screen in the interpreter
- * (not in scripts), so ScarmVM provides its own small menu.
+ * (not in scripts), so ScarmmVM provides its own small menu.
  *
  * A save file is: header, the Engine struct (with all pointers ignored on load), then the
  * separately allocated pieces (strings, new object names, inventory code), then the box
@@ -161,7 +161,7 @@ void save_menu(void) {
     char msg[48];
     int k, slot;
     for (;;) {
-        menu_draw("ScarmVM", "S: Save   L: Load   Q: Quit", "Escape: back to the game");
+        menu_draw("ScarmmVM", "S: Save   L: Load   Q: Quit", "Escape: back to the game");
         while (!(k = menu_key())) plat_sleep_until(plat_millis() + 20);
         if (k == 27) return;
         if (k == 'q' || k == 'Q') { g.quit = 1; return; }

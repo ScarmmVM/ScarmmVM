@@ -1,4 +1,4 @@
-/* Resource loading from the ScarmVM data directory (tools/mkdata.py). */
+/* Resource loading from the ScarmmVM data directory (tools/mkdata.py). */
 #include "scumm.h"
 
 Engine g;

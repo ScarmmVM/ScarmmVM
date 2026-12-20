@@ -13,7 +13,7 @@ static void putnum(int v) {
 }
 
 int main(void) {
-    os_write0("ScarmVM toolchain OK on ARM250"); os_newline();
+    os_write0("ScarmmVM toolchain OK on ARM250"); os_newline();
     os_write0("-1234/7 = "); putnum(-1234 / 7);
     os_write0("  rem "); putnum(-1234 % 7);
     os_write0("  (expect -176 rem -2)"); os_newline();

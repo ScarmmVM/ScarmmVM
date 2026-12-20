@@ -1,7 +1,7 @@
-/* ScarmVM Mac front end (SDL2). Shows exactly what VIDC would show: pixel bytes are
+/* ScarmmVM Mac front end (SDL2). Shows exactly what VIDC would show: pixel bytes are
  * mapped through the 16 palette registers with VIDC1's 8bpp rules.
  *
- *   scarmvm-mac [datadir [bootcode]]          (default ./Data; scarmvm-mi1's import.py writes out/Data)
+ *   scarmmvm-mac [datadir [bootcode]]          (default ./Data; scarmmvm-mi1's import.py writes out/Data)
  * Environment (for automated testing):
  *   SCARM_HEADLESS=1             no window, run as fast as possible
  *   SCARM_FRAMES=N               quit after N frames
@@ -12,7 +12,7 @@
  *   SCARM_LOAD=slot              load saved game <slot> (from <datadir>/Saves) at the first frame
  *   SCARM_SAVE=f:slot,...        save the game into <slot> at frame f (no menu)
  *   SCARM_RECORD=dir             append every frame (zlib) to dir/<time>-<pid>.rec; also on if
- *                                ./recordings exists. Watch them with: scarmvm-mac --watch dir
+ *                                ./recordings exists. Watch them with: scarmmvm-mac --watch dir
  *   SCARM_FX=f:effect            at frame f, set the room-change effects as oldRoomEffect would
  *                                (e.g. 257 = iris out and in, -32383 = instant)
  *   SCARM_CLICKS=f:x:y[:b],...   at frame f move to (x, y) and press buttons b (default 1 = select,
@@ -333,7 +333,7 @@ static int watch(const char *dir) {
     int speed = 1, paused = 0, frame = 0, nruns = 0, run = 0, i, have = 0;
     u32 next = 0;
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
-    win = SDL_CreateWindow("ScarmVM watch", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 600,
+    win = SDL_CreateWindow("ScarmmVM watch", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 600,
                            SDL_WINDOW_RESIZABLE);
     ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_PRESENTVSYNC);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
@@ -398,7 +398,7 @@ static int watch(const char *dir) {
             for (i = 0; i < 320 * 200; i++) pix[i] = vidc_rgb(raw[i], raw + 64000);
             SDL_UpdateTexture(tex, 0, pix, 320 * 4);
         }
-        snprintf(title, sizeof title, "ScarmVM watch - run %d of %d, frame %d, %dx%s  (Space pause, Left/Right speed, N newest)",
+        snprintf(title, sizeof title, "ScarmmVM watch - run %d of %d, frame %d, %dx%s  (Space pause, Left/Right speed, N newest)",
                  run, nruns < 0 ? 0 : nruns, frame, speed, paused ? " paused" : "");
         SDL_SetWindowTitle(win, title);
         SDL_RenderClear(ren);
@@ -445,7 +445,7 @@ int main(int argc, char **argv) {
         }
     if (!headless) {
         if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
-        win = SDL_CreateWindow("ScarmVM", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 600, 0);
+        win = SDL_CreateWindow("ScarmmVM", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 600, 0);
         ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_PRESENTVSYNC);
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
         tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 320, 200);

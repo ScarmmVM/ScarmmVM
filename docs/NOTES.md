@@ -1,6 +1,6 @@
-# ScarmVM engineering notes: SCUMM / Monkey Island 1 → Acorn A3020
+# ScarmmVM engineering notes: SCUMM / Monkey Island 1 → Acorn A3020
 
-Paths: `src/`, `dev/` are in this repo (ScarmVM). `mi1:tools/...` is the scarmvm-mi1 import-tool
+Paths: `src/`, `dev/` are in this repo (ScarmmVM). `mi1:tools/...` is the scarmmvm-mi1 import-tool
 repo. `References/`, `emu/` and `build/` are local working folders (game data, ROM, emulator
 checkouts) that are never committed.
 
@@ -163,7 +163,7 @@ A3020, 4 MB RAM, IDE hard disk, RISC OS 3.10. Install floppies are written with 
   actor (placement, animation, walking), costume (renderer), gfx (room/object decode pre-mapped to VIDC
   bytes, frame composition), text (charsets, talking, drawString), verb, sound (timing only), scumm (main loop).
 - Platform API: src/core/plat.h. Mac front end: src/plat/mac/main.c (SDL2; simulates VIDC exactly).
-- Build/run on the Mac: `make mac && ./build/scarmvm-mac <out>/Data` (data from `mi1:tools/mkdata.py`).
+- Build/run on the Mac: `make mac && ./build/scarmmvm-mac <out>/Data` (data from `mi1:tools/mkdata.py`).
   Headless testing: SCARM_HEADLESS=1 SCARM_FRAMES=N SCARM_SHOTS=f1,f2 SCARM_CLICKS=f:x:y SCARM_TRACE=1;
   snapshots land in build/shots/, `dev/tools/sheet.py` tiles them.
 - Status (2026-12-20): boots, title + credits (paced by the music timer), Lookout scene, Mêlée dock with the
@@ -189,7 +189,7 @@ A3020, 4 MB RAM, IDE hard disk, RISC OS 3.10. Install floppies are written with 
   to VIDC log bytes (bit 0 sign, bits 1-7 mu-law-style magnitude, RISC OS SoundDMA convtable); volume = log
   subtraction. The C renderer runs in SVC mode with IRQs disabled. The veneer switches mode, because the IRQ stack is small.
   On RISC OS 3.10 **r8 is not the sample period** (garbage), so the configured period is used.
-  Old handler restored on exit/fatal. `*Set ScarmVM$NoSound 1` disables sound.
+  Old handler restored on exit/fatal. `*Set ScarmmVM$NoSound 1` disables sound.
   Cost: title screen 6.5 → 5.3 fps; gameplay has headroom. Not yet heard on real hardware!
 
 ## Save / load (src/core/save.c)

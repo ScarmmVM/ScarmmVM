@@ -1,4 +1,4 @@
-# ScarmVM engine.  Build for RISC OS inside the toolchain container:  ./tc make
+# ScarmmVM engine.  Build for RISC OS inside the toolchain container:  ./tc make
 # Mac development build (needs SDL2):  make mac
 CC      = arm-none-eabi-gcc
 CFLAGS  = -O2 -march=armv2a -marm -mno-thumb-interwork -mfloat-abi=soft \
@@ -10,7 +10,7 @@ OUT     = build
 # binaries into an Arculator HostFS folder, e.g.  HOSTFS = ../emu/arculator/hostfs/scarm
 -include local.mk
 
-all: $(OUT)/scarmvm,ff8 $(OUT)/Installer,ff8 $(OUT)/hello,ff8 $(OUT)/memtest,ff8 $(OUT)/disptest,ff8
+all: $(OUT)/scarmmvm,ff8 $(OUT)/Installer,ff8 $(OUT)/hello,ff8 $(OUT)/memtest,ff8 $(OUT)/disptest,ff8
 
 # Run on the host (not in the container) after ./tc make:  make hostfs
 hostfs:
@@ -23,7 +23,7 @@ $(OUT)/%.elf: test/%.c $(RT) src/rt/link.ld src/rt/swi.h
 
 # The engine for RISC OS: core + RISC OS front end, freestanding.
 ACORN_SRC = $(wildcard src/core/*.c) src/plat/riscos/main.c src/plat/riscos/sound.c src/plat/riscos/sndirq.s
-$(OUT)/scarmvm.elf: $(ACORN_SRC) $(RT) src/rt/link.ld $(wildcard src/core/*.h) src/rt/swi.h
+$(OUT)/scarmmvm.elf: $(ACORN_SRC) $(RT) src/rt/link.ld $(wildcard src/core/*.h) src/rt/swi.h
 	@mkdir -p $(OUT)
 	$(CC) $(CFLAGS) -DSCARM_FREESTANDING -Isrc/core $(LDFLAGS) -o $@ $(RT) $(ACORN_SRC)
 
@@ -48,9 +48,9 @@ MAC_SRC  = src/plat/mac/main.c
 SDL_CFLAGS := $(shell sdl2-config --cflags 2>/dev/null)
 SDL_LIBS   := $(shell sdl2-config --libs 2>/dev/null)
 
-mac: $(OUT)/scarmvm-mac
+mac: $(OUT)/scarmmvm-mac
 
-$(OUT)/scarmvm-mac: $(CORE_SRC) $(MAC_SRC) $(wildcard src/core/*.h)
+$(OUT)/scarmmvm-mac: $(CORE_SRC) $(MAC_SRC) $(wildcard src/core/*.h)
 	@mkdir -p $(OUT)
 	cc -std=c99 -D_DARWIN_C_SOURCE -D_DEFAULT_SOURCE -O1 -g -Wall -Wno-unused-function -Isrc/core $(SDL_CFLAGS) \
 	   -o $@.tmp $(CORE_SRC) $(MAC_SRC) $(SDL_LIBS) -lz && mv $@.tmp $@

@@ -1,4 +1,4 @@
-# ScarmVM
+# ScarmmVM
 
 A SCUMM adventure-game interpreter for 32-bit Acorn machines running RISC OS 3, written
 for the **ARM250 in the A3020** (12 MHz, 4 MB, no FPU, no cache). It runs the Amiga version
@@ -7,7 +7,7 @@ of *The Secret of Monkey Island*, at the game's full 10 frames per second, with 
 This repository contains **only the engine**. It contains no game data. To play, you need
 your own copy of the game, converted with an import tool:
 
-- **[ScarmVM-mi1](https://github.com/scarmvm/scarmvm-mi1)**: imports Monkey Island 1 from your Amiga disk images and
+- **[ScarmmVM-mi1](https://github.com/scarmvm/scarmmvm-mi1)**: imports Monkey Island 1 from your Amiga disk images and
   builds a ready-to-run `!Monkey` application plus ADFS install floppies. **Start there.**
 
 ## Status
@@ -40,12 +40,12 @@ speed (about 4–9 fps, the game itself runs at 10), colour fine-tuning against 
 | F10 | Show / hide the performance numbers at the top of the screen |
 | Ctrl-Q | Quit to RISC OS at once |
 
-`*Set ScarmVM$NoSound 1` before starting turns sound off. That gives about 20% more CPU
+`*Set ScarmmVM$NoSound 1` before starting turns sound off. That gives about 20% more CPU
 to the game on an ARM250.
 
 F10 shows two lines at the top of the screen: frames per second, the average engine time per
 frame, the time per phase (input, scripts, walking, room, actors, text, screen copy) in ms, and
-sound buffer refills per second (75 is right). `*Set ScarmVM$Stats 1` starts with them shown.
+sound buffer refills per second (75 is right). `*Set ScarmmVM$Stats 1` starts with them shown.
 
 ## Building
 
@@ -53,8 +53,8 @@ The RISC OS binary needs GCC 7 (the last GCC series with `-march=armv2a`). The r
 includes a Docker image for it:
 
 ```sh
-docker build -t scarmvm-tc toolchain      # once
-./tc make                                 # builds build/scarmvm,ff8 and build/Installer,ff8
+docker build -t scarmmvm-tc toolchain      # once
+./tc make                                 # builds build/scarmmvm,ff8 and build/Installer,ff8
 ```
 
 There is no C library and no floating point. `src/rt` holds the start-up code, the divide
@@ -68,7 +68,7 @@ so what you see is what the A3020 shows. It is the quickest way to develop and d
 
 ```sh
 make mac                                  # needs sdl2-config and zlib
-build/scarmvm-mac ../scarmvm-mi1/out/Data
+build/scarmmvm-mac ../scarmmvm-mi1/out/Data
 ```
 
 For automated testing (headless runs, injected clicks and keys, screenshots at given
@@ -94,18 +94,18 @@ docs/NOTES.md      engineering notes: data formats, VIDC details, performance, d
 
 - **In memory of Chris Curry**, who co-founded Acorn Computers with Hermann Hauser.
 - **Sophie Wilson** and **Steve Furber**, who designed the ARM processor (and the BBC Micro
-  before it). ScarmVM runs on the ARM250 in the A3020, a descendant of their 1985 design.
+  before it). ScarmmVM runs on the ARM250 in the A3020, a descendant of their 1985 design.
 
 ## Credits and licence
 
 *The Secret of Monkey Island* and the SCUMM system were created by **Ron Gilbert** (SCUMM with
-Aric Wilmunder) at Lucasfilm Games. ScarmVM is a new interpreter for his game data.
+Aric Wilmunder) at Lucasfilm Games. ScarmmVM is a new interpreter for his game data.
 
-ScarmVM follows the behaviour of [ScummVM](https://www.scummvm.org)'s SCUMM engine and its
+ScarmmVM follows the behaviour of [ScummVM](https://www.scummvm.org)'s SCUMM engine and its
 TFMX player, and parts are ports of that code. It is therefore licensed under the GNU
 General Public License, version 3 or later (see `LICENSE`). Thanks to the ScummVM team, and
 to Sarah Walker for Arculator.
 
-*Monkey Island* and SCUMM are trademarks of Lucasfilm Ltd. ScarmVM is an independent
+*Monkey Island* and SCUMM are trademarks of Lucasfilm Ltd. ScarmmVM is an independent
 project, not affiliated with or endorsed by Lucasfilm, LucasArts or Disney. It includes no
 game data. Please use your own copy of the game.
