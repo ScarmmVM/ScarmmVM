@@ -1,0 +1,13 @@
+build/
+local.mk
+shots/
+Data/
+*.dSYM
+__pycache__/
+# Never commit game data, ROM images or disk images
+*.adf
+*.ADF
+*.rom
+*.LFL
+*.lec
+*.LEC

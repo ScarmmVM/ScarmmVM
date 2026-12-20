@@ -1,0 +1,171 @@
+/* Engine start-up and main loop (ScummVM ScummEngine::go / scummLoop, v4 order). */
+#include "scumm.h"
+
+#define VAR_V5_TALK_STRING_Y 54
+#define VAR_CURRENT_LIGHTS   9
+
+/* ScummVM: text slot defaults (scumm.cpp, v4 branch). */
+static void reset_strings(void) {
+    int i;
+    for (i = 0; i < 6; i++) {
+        StringTab *st = &g.string[i];
+        st->t_xpos = 2; st->t_ypos = 5; st->t_right = SCREEN_W - 1;
+        st->t_color = 0xF; st->t_center = 0; st->t_charset = 0; st->t_overhead = 0;
+        st->xpos = st->t_xpos; st->ypos = st->t_ypos; st->right = st->t_right;
+        st->color = st->t_color;
+    }
+}
+
+static void reset_vars(void) {
+    g.vars[VAR_VIDEOMODE] = 82;                 /* Amiga */
+    g.vars[VAR_HEAPSPACE] = 1400;
+    g.vars[VAR_FIXEDDISK] = 1;
+    g.vars[VAR_MACHINE_SPEED] = 2;
+    g.vars[VAR_FADE_DELAY] = 3;
+    g.vars[VAR_CHARINC] = 4;
+    g.vars[VAR_V5_TALK_STRING_Y] = -0x50;
+    g.vars[VAR_CURRENT_LIGHTS] = 1 | 4 | 8;     /* room lights on, actors use base palette + colours */
+    g.vars[74] = 1225;                          /* MI1: set by ScummVM resetScummVars */
+    g.vars[VAR_TALK_ACTOR] = 0;
+}
+
+static void process_input(void) {
+    PlatInput in;
+    plat_poll(&in);
+    if (in.quit) g.quit = 1;
+    g.mouse_x = in.mouse_x;
+    g.mouse_y = in.mouse_y;
+    g.clicked = in.buttons & ~g.last_buttons;    /* new presses this frame */
+    g.last_buttons = in.buttons;
+    g.key = in.key;
+    if (g.key && g.key == g.vars[VAR_MAINMENU_KEY]) { save_menu(); g.key = 0; }
+    if (g.key && g.key == g.vars[VAR_CUTSCENEEXIT_KEY]) { abort_cutscene(); g.key = 0; }
+    if (g.key && g.key == g.vars[VAR_TALKSTOP_KEY]) { g.talk_delay = 0; g.key = 0; }
+    g.vars[VAR_MOUSE_X] = g.mouse_x;
+    g.vars[VAR_MOUSE_Y] = g.mouse_y;
+    if (g.mouse_y >= g.screen_top && g.mouse_y < g.screen_top + g.screen_height) {
+        g.vars[VAR_VIRT_MOUSE_X] = g.mouse_x + g.camera_x - SCREEN_W / 2;
+        g.vars[VAR_VIRT_MOUSE_Y] = g.mouse_y - g.screen_top;
+    } else {
+        g.vars[VAR_VIRT_MOUSE_X] = -1;
+        g.vars[VAR_VIRT_MOUSE_Y] = -1;
+    }
+}
+
+u32 prof_ms[PROF_N];
+static u32 prof_t;
+#define PROF(p) do { u32 _n = plat_millis(); prof_ms[p] += _n - prof_t; prof_t = _n; } while (0)
+
+static void scumm_loop(int delta) {
+    g.vars[VAR_TIMER] = delta;
+    g.vars[VAR_TIMER_TOTAL] += delta;
+    g.vars[VAR_TMR_1] += delta;
+    g.vars[VAR_TMR_2] += delta;
+    g.vars[VAR_TMR_3] += delta;
+    if (delta > 15) delta = 15;
+    decrease_script_delay(delta);
+    g.talk_delay -= delta;
+    if (g.talk_delay < 0) g.talk_delay = 0;
+
+    prof_t = plat_millis();
+    process_input();
+    PROF(PROF_INPUT);
+    g.vars[VAR_HAVE_MSG] = text_have_msg();
+    g.vars[VAR_CAMERA_POS_X] = g.camera_x;
+    sound_update();
+    run_all_scripts();
+    check_exec_verbs();
+    check_and_run_sentence_script();
+    PROF(PROF_SCRIPTS);
+
+    if (g.room) {
+        actors_walk();
+        move_camera();
+        update_object_states();
+        text_update();
+        PROF(PROF_WALK);
+        gfx_draw_frame();
+        actors_animate();
+    } else {
+        text_update();
+        gfx_draw_frame();
+    }
+    prof_t = plat_millis();
+    plat_present(g.fb, g.palettes[g.room]);
+    PROF(PROF_PRESENT);
+    g.camera_last_x = g.camera_x;
+    g.frame++;
+}
+
+/* Called before a fatal error: where in the scripts were we? */
+void scumm_fatal_context(void) {
+    if (g.cur != 0xFF && g.code)
+        LOG("in script %d (slot %d, where %d) at %x, opcode %x, room %d",
+            g.slot[g.cur].number, g.cur, g.slot[g.cur].where, (int)(g.pc - g.code), g.opcode, g.room);
+    else
+        LOG("outside scripts, room %d", g.room);
+}
+
+/* Debug: list running script slots. */
+void scumm_dump_state(void) {
+    int i;
+    LOG("frame %d room %d camera %d have_msg %d talk_delay %d cutscene_sp %d sentence_num %d",
+        g.frame, g.room, g.camera_x, g.vars[VAR_HAVE_MSG], g.talk_delay, g.cutscene_sp, g.sentence_num);
+    {
+        int k = verb_slot(100, 0), j;
+        char raw[200], conv[200];
+        u8 cb[160];
+        if (k) {
+            int n = 0;
+            for (j = 0; g.verbs[k].name[j] && n < 190; j++)
+                n += fmt(raw + n, 200 - n, "%02x ", g.verbs[k].name[j]);
+            raw[n] = 0;
+            text_convert_message(g.verbs[k].name, cb, sizeof cb);
+            for (j = 0; cb[j] && j < 199; j++) conv[j] = cb[j] >= 32 && cb[j] < 127 ? cb[j] : '.';
+            conv[j] = 0;
+            LOG("  verb 100 slot %d mode %d raw: %s", k, g.verbs[k].curmode, raw);
+            LOG("  verb 100 converted: [%s]", conv);
+        }
+    }
+    LOG("  vars 100-112: %d %d %d %d %d %d %d %d %d %d %d %d %d", g.vars[100], g.vars[101], g.vars[102],
+        g.vars[103], g.vars[104], g.vars[105], g.vars[106], g.vars[107], g.vars[108], g.vars[109],
+        g.vars[110], g.vars[111], g.vars[112]);
+    for (i = 1; i < NUM_ACTORS; i++) {
+        Actor *a = &g.actors[i];
+        if (a->room == g.room && a->visible)
+            LOG("  actor %d: costume %d at %d,%d elev %d box %d scale %d ignoreBoxes %d",
+                i, a->costume, a->x, a->y, a->elevation, a->cur_box, a->scalex, a->ignoreBoxes);
+    }
+    for (i = 0; i < NUM_SCRIPT_SLOT; i++) {
+        ScriptSlot *s = &g.slot[i];
+        if (s->status == ss_dead) continue;
+        LOG("  slot %d: script %d where %d status %x offs %x delay %d freeze %d cutscene %d",
+            i, s->number, s->where, s->status, (int)s->offs, (int)s->delay, s->freezeCount, s->cutsceneOverride);
+    }
+}
+
+void scumm_main(void) {
+    s16 args[NUM_SCRIPT_LOCAL];
+    u32 next;
+    res_init();
+    vm_init();
+    actors_init();
+    text_init();
+    sound_init();
+    reset_vars();
+    reset_strings();
+    init_screens(16, 144);
+    memset(args, 0, sizeof args);
+    run_script(1, 0, 0, args);
+    next = plat_millis();
+    while (!g.quit) {
+        int delta = g.vars[VAR_TIMER_NEXT];
+        if (delta < 1) delta = 1;
+        next += delta * 1000 / 60;
+        plat_sleep_until(next);
+        if ((s32)(plat_millis() - next) > 200) next = plat_millis();   /* don't spiral after a stall */
+        plat_frame_start();
+        scumm_loop(delta);
+    }
+    if (g.dump_on_exit) scumm_dump_state();
+}

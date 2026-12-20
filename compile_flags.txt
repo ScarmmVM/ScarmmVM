@@ -1,0 +1,4 @@
+-std=c99
+-Isrc/core
+-Isrc/rt
+-DSCARM_FREESTANDING

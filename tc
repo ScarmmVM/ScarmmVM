@@ -1,0 +1,3 @@
+#!/bin/sh
+# Run a command inside the ARMv2 cross-toolchain container, from the repo root.
+cd "$(dirname "$0")" && exec docker run --rm -v "$PWD":/src -w /src scarmvm-tc "$@"
