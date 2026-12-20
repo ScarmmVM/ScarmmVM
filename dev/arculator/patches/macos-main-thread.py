@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Patch Arculator so that on macOS all SDL window work runs on the main thread.
+"""Patch Arculator so that on macOS all SDL window work runs on the main thread
+(and, for debugging, ARC_VIDCLOG=1 logs VIDC timing register writes to stderr).
 
 The emulation thread only runs the machine and copies finished frames into a
 staging buffer; a 10 ms dispatch timer on the main queue pumps SDL events,
@@ -372,5 +373,22 @@ if 'arcctl_start' not in w:
              '\tarcctl_stop();\n'
              '#endif\n', 'arcctl stop')
     save('wx-sdl2.c', w)
+
+# ---------------------------------------------------------------- vidc.c
+# Debugging aid: with ARC_VIDCLOG set, print every VIDC control/timing register write
+# (not palette writes) to stderr. Used to learn RISC OS's own mode timings.
+c = load('vidc.c')
+if 'ARC_VIDCLOG' not in c:
+    c = sub1(c, '''	RGB r;
+	int c,d;
+	LOG_VIDC_REGISTERS("Write VIDC''', '''	RGB r;
+	int c,d;
+	static int vlog = -1;
+	if (vlog < 0) vlog = getenv("ARC_VIDCLOG") != NULL;
+	if (vlog && (v >> 24) >= 0x80) fprintf(stderr, "VIDC %08X\\n", v);
+	LOG_VIDC_REGISTERS("Write VIDC''', 'vidc log')
+    if '#include <stdlib.h>' not in c:
+        c = '#include <stdlib.h>\n' + c
+    save('vidc.c', c)
 
 print('patched')
