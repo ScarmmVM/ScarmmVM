@@ -13,6 +13,7 @@
  *   button <select|menu|adjust> <down|up>
  *   screenshot <file.png>  save the current emulated display
  *   reset                  hard reset the machine
+ *   regs                   print the CPU registers and keyboard link state to stderr (debugging)
  *   disc <drive> <path>    insert a floppy image (0-3); eject <drive> removes it
  *   wait <ms>
  *   calib <kx> <ky>        set mickeys per framebuffer pixel used by "mouse"
@@ -280,6 +281,15 @@ static const char *do_command(char *line)
 	if (!strcmp(cmd, "reset"))
 	{
 		arc_do_reset();
+		return NULL;
+	}
+	if (!strcmp(cmd, "regs"))		/* debugging: CPU registers to stderr */
+	{
+		extern uint32_t armregs[16];
+		int i;
+		extern int keystat, keyena, mouseena;
+		for (i = 0; i < 16; i++) fprintf(stderr, "r%d=%08X%s", i, armregs[i], i == 15 ? "\n" : " ");
+		fprintf(stderr, "kbd keystat=%02X keyena=%d mouseena=%d\n", keystat, keyena, mouseena);
 		return NULL;
 	}
 	if (!strcmp(cmd, "wait"))

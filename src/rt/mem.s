@@ -98,3 +98,23 @@ memmove:
 	bgt	.Lmback
 	mov	r0, ip
 	mov	pc, lr
+
+@ int line_same(const void *a, const void *b): 1 if the 320 bytes at a and b (word-aligned)
+@ are equal. Block loads, 16 bytes from each side per step.
+	.global	line_same
+line_same:
+	stmfd	sp!, {r4-r9, lr}
+	mov	r2, #20				@ 20 x 16 = 320 bytes
+1:	ldmia	r0!, {r3-r6}
+	ldmia	r1!, {r7-r9, lr}
+	cmp	r3, r7
+	cmpeq	r4, r8
+	cmpeq	r5, r9
+	cmpeq	r6, lr
+	bne	2f
+	subs	r2, r2, #1
+	bne	1b
+	mov	r0, #1
+	ldmfd	sp!, {r4-r9, pc}
+2:	mov	r0, #0
+	ldmfd	sp!, {r4-r9, pc}

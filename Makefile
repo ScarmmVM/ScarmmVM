@@ -10,7 +10,7 @@ OUT     = build
 # binaries into an Arculator HostFS folder, e.g.  HOSTFS = ../emu/arculator/hostfs/scarm
 -include local.mk
 
-all: $(OUT)/scarmvm,ff8 $(OUT)/Installer,ff8 $(OUT)/hello,ff8 $(OUT)/memtest,ff8
+all: $(OUT)/scarmvm,ff8 $(OUT)/Installer,ff8 $(OUT)/hello,ff8 $(OUT)/memtest,ff8 $(OUT)/disptest,ff8
 
 # Run on the host (not in the container) after ./tc make:  make hostfs
 hostfs:

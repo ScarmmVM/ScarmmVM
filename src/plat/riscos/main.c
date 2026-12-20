@@ -1,5 +1,14 @@
-/* ScarmVM RISC OS front end (A3020, RISC OS 3.10, mode 13).
+/* ScarmVM RISC OS front end (A3020, RISC OS 3.10).
  *   scarmvm <datadir> [code]   e.g. HostFS:$.!Monkey.Data 2222 (code: start-up jump, see the importer README)
+ *
+ * Screen: where RISC OS offers mode 27 (VGA and multisync monitors), a 320 x 480, 256-colour,
+ * 60 Hz screen, which LCDs show as 640 x 480: mode 27's 525-line frame with the video chip's
+ * line changed to mode 13's (12 MHz, 320 pixels, 8 bits a pixel; see select_screen). The 200
+ * game lines are spread over ScarmVM$Display lines of it:
+ *   unset or 4:3  480 lines, fills a 4:3 screen
+ *   5:4           440 lines, right shape on 1280 x 1024 panels (measured)
+ *   Letterbox     400 lines (every line doubled)
+ *   13            mode 13 as before (also used on TV and other monitors)
  */
 #include "swi.h"
 #include "../../core/scumm.h"
@@ -11,6 +20,23 @@
 
 static char datadir[200];
 static u8 *screen;
+
+/* Screen layout: game line y goes to screen rows row_start[y] .. + row_count[y] - 1. */
+static int vga;                       /* 1 in the 320 x 480 VGA mode, 0 in mode 13 */
+static int screen_rows = 256;         /* rows in the screen mode */
+static int game_top = 28, game_lines = 200;
+static u16 row_start[200];
+static u8 row_count[200];
+static u8 prev_fb[320 * 200] __attribute__((aligned(4)));         /* what is on screen, to copy only changed lines */
+static int force_full = 1;
+static u8 *read_screen_base(void);
+int line_same(const void *a, const void *b);   /* src/rt/mem.s: 320 word-aligned bytes equal? */
+static char stat_text[2][48];         /* stats lines, drawn by stat_render in the VGA screen */
+#define STAT_ROWS 24
+#define STAT_W 160
+static u8 stat_img[STAT_ROWS * STAT_W];      /* rendered stats, pasted over rows as they are copied */
+static int stat_dirty;
+#define VGA_POINTER_DX 72             /* RISC OS pointer x (mode 27 pixels) + this = our pixel */
 
 /* ------------------------------------------------------------------ files */
 static void path_for(char *out, const char *name) {
@@ -130,14 +156,24 @@ static int border_black;                    /* pixel byte that is black in the c
 
 static void toggle_stats(void) {
     show_stats = !show_stats;
-    if (!show_stats && screen) memset(screen, border_black, 320 * 16);    /* clear the two text rows */
+    stat_dirty = 1;
+    if (!show_stats && screen) {            /* clear the two text rows */
+        memset(screen, border_black, 320 * 16);
+        force_full = 1;
+    }
+}
+
+/* Read a system variable as a string; returns its length, or -1 if it is not set. */
+static int sysvar_read(const char *name, char *buf, int size) {
+    int r[6] = { (int)name, (int)buf, size - 1, 0, 0 };
+    if (swix(0x23, r)) return -1;           /* OS_ReadVarVal: error if not set */
+    buf[r[2]] = 0;
+    return r[2];
 }
 
 static int sysvar_set(const char *name) {
     char buf[8];
-    int r[6] = { (int)name, (int)buf, sizeof buf, 0, 0 };
-    if (swix(0x23, r)) return 0;            /* OS_ReadVarVal: error if not set */
-    return r[2] > 0;
+    return sysvar_read(name, buf, sizeof buf) > 0;
 }
 
 /* ------------------------------------------------------------------ input */
@@ -145,9 +181,12 @@ void plat_poll(PlatInput *in) {
     int r[6] = { 0 };
     memset(in, 0, sizeof *in);
     swix(OS_Mouse, r);
-    /* mode 13: 4 OS units per pixel both ways, origin bottom left; game area starts 28 lines down */
+    /* 4 OS units a pixel across; down, 4 a line in mode 13 and 2 in the VGA mode; origin bottom left */
     in->mouse_x = r[0] / 4;
-    in->mouse_y = (1023 - r[1]) / 4 - 28;
+    if (vga) {      /* mode 27 units: 2 a pixel; the pointer shows VGA_POINTER_DX pixels right */
+        in->mouse_x = (r[0] + 2 * VGA_POINTER_DX) / 2;
+        in->mouse_y = ((959 - r[1]) / 2 - game_top) * 200 / game_lines;
+    } else in->mouse_y = (1023 - r[1]) / 4 - 28;
     if (in->mouse_x < 0) in->mouse_x = 0;
     if (in->mouse_x > 319) in->mouse_x = 319;
     if (in->mouse_y < 0) in->mouse_y = 0;
@@ -190,16 +229,15 @@ static void show_fps(void) {
         char *p;
         fmt(buf, sizeof buf, "%d.%d fps  %d ms/frame   ", (int)(fps_frames * 10000 / (now - fps_t0)) / 10,
             (int)(fps_frames * 10000 / (now - fps_t0)) % 10, (int)(fps_busy / fps_frames));
-        os_writen(home, 3);
-        os_write0(buf);
+        if (vga) { memcpy(stat_text[0], buf, sizeof stat_text[0]); stat_dirty = 1; }
+        else { os_writen(home, 3); os_write0(buf); }
         /* per-phase averages: in scr walk room act txt pres */
         p = buf;
         for (i = 0; i < PROF_N; i++) {
             p += fmt(p, 8, "%d ", (int)(prof_ms[i] / fps_frames));
             prof_ms[i] = 0;
         }
-        os_writen(row2, 3);
-        os_write0(buf);
+        if (!vga) { os_writen(row2, 3); os_write0(buf); }
         {   /* sound buffer fills per second (expected 1e6 / (208 * 64) = 75.1) */
             extern volatile int snd_dbg_calls;
             static int last_calls;
@@ -207,10 +245,40 @@ static void show_fps(void) {
             int c = snd_dbg_calls;
             fmt(b2, sizeof b2, " snd %d/s  ", (int)((c - last_calls) * 1000 / (now - fps_t0)));
             last_calls = c;
-            os_write0(b2);
+            if (vga) {
+                int n = strlen(buf);
+                memcpy(stat_text[1], buf, n);
+                memcpy(stat_text[1] + n, b2, strlen(b2) + 1 < sizeof stat_text[1] - n ? strlen(b2) + 1 : sizeof stat_text[1] - n);
+                stat_text[1][sizeof stat_text[1] - 1] = 0;
+            } else os_write0(b2);
         }
         fps_t0 = now; fps_frames = 0; fps_busy = 0;
     }
+}
+
+/* The stats in the VGA screen, where RISC OS text would come out wrong (it thinks the screen
+   is 16 colours): digits and '.', 3 x 5 pixels each, drawn 2 rows high over the top left. */
+/* Render stat_text into stat_img and put it on screen. */
+static void stat_render(void) {
+    static const u8 font[11][5] = {
+        {7,5,5,5,7}, {2,6,2,2,7}, {7,1,7,4,7}, {7,1,7,1,7}, {5,5,7,1,1},
+        {7,4,7,1,7}, {7,4,7,5,7}, {7,1,1,1,1}, {7,5,7,5,7}, {7,5,7,1,7}, {0,0,0,0,2} };
+    int line, i, row, col;
+    memset(stat_img, border_black, sizeof stat_img);
+    for (line = 0; line < 2; line++) {
+        u8 *base = stat_img + (line * 12) * STAT_W;
+        for (i = 0; i < 40 && stat_text[line][i]; i++) {
+            int ch = stat_text[line][i], g = ch >= '0' && ch <= '9' ? ch - '0' : ch == '.' ? 10 : -1;
+            if (g < 0) continue;
+            for (row = 0; row < 5; row++) for (col = 0; col < 3; col++)
+                if (font[g][row] & (4 >> col)) {
+                    u8 *d = base + (1 + row * 2) * STAT_W + i * 4 + col;
+                    d[0] = 0xFF; d[STAT_W] = 0xFF;
+                }
+        }
+    }
+    for (row = 0; row < STAT_ROWS; row++) memcpy(screen + row * 320, stat_img + row * STAT_W, STAT_W);
+    stat_dirty = 0;
 }
 
 void plat_present(const u8 *fb, const u8 *regs) {
@@ -230,15 +298,35 @@ void plat_present(const u8 *fb, const u8 *regs) {
         for (i = 0; i < 16; i++)
             if (!regs[i * 3] && !regs[i * 3 + 1] && !regs[i * 3 + 2]) break;
         if (i < 16) {
+            int bottom = game_top + game_lines;
             border_black = i;
-            memset(screen, i, 28 * 320);
-            memset(screen + 228 * 320, i, 28 * 320);
+            memset(screen, i, game_top * 320);
+            memset(screen + bottom * 320, i, (screen_rows - bottom) * 320);
         }
+        force_full = 1;
     }
     (void)d; (void)s;
-    memcpy(screen + 28 * 320, fb, 320 * 200);         /* LDM/STM block copy (src/rt/mem.s) */
+    if (!vga) memcpy(screen + 28 * 320, fb, 320 * 200);          /* LDM/STM block copy (src/rt/mem.s) */
+    else {
+        /* Each game line covers 2 or 3 screen rows; copy only lines that changed. */
+        int y, k;
+        for (y = 0; y < 200; y++) {
+            const u8 *src = fb + y * 320;
+            u8 *old = prev_fb + y * 320;
+            if (!force_full && line_same(src, old)) continue;
+            memcpy(old, src, 320);
+            for (k = 0; k < row_count[y]; k++) {
+                int row = row_start[y] + k;
+                u8 *d = screen + row * 320;
+                memcpy(d, src, 320);
+                if (show_stats && row < STAT_ROWS) memcpy(d, stat_img + row * STAT_W, STAT_W);
+            }
+        }
+        force_full = 0;
+    }
     fps_busy += plat_millis() - frame_start;
     show_fps();
+    if (vga && show_stats && stat_dirty) stat_render();
 }
 
 /* Called by the core when a frame's work starts (after the frame-pacing wait). */
@@ -254,6 +342,82 @@ void plat_log(const char *s) {
     while (*s && loglen < (int)sizeof logbuf - 2) logbuf[loglen++] = *s++;
     if (loglen < (int)sizeof logbuf - 1) logbuf[loglen++] = '\n';
     logbuf[loglen] = 0;
+}
+
+/* ------------------------------------------------------------------ screen mode */
+#define OS_CheckModeValid  0x3F
+
+/* Write words to VIDC (0x3400000), which only answers in supervisor mode. */
+static void vidc_write(const u32 *vals, int n) {
+    register const u32 *p __asm__("r0") = vals;
+    register int c __asm__("r1") = n;
+    __asm__ volatile(
+        "swi   0x16\n\t"                 /* OS_EnterOS */
+        "mov   r3, #0x03400000\n"
+        "1:\n\t"
+        "ldr   r2, [r0], #4\n\t"
+        "str   r2, [r3]\n\t"
+        "subs  r1, r1, #1\n\t"
+        "bne   1b\n\t"
+        "teqp  pc, #0\n\t"               /* back to user mode */
+        "mov   r0, r0\n\t"
+        : "+r"(p), "+r"(c) : : "r2", "r3", "memory", "cc");
+}
+
+/* Mode 13's line on a VGA monitor, as RISC OS 3.10 programs it: 12 MHz, 400 clocks a line,
+   320 pixels shown; then the control register: 12 MHz, 8 bits a pixel, mode 27's sync bits.
+   Mode 27 already has the frame we want (525 lines, 480 shown from line 34) and exactly
+   320 x 480 bytes of screen memory. Tested on an A3020 with an LCD (shown as 640 x 480). */
+static const u32 vga_line[] = {
+    0x8031C000, 0x8405C000, 0x8808C000, 0x8C084000, 0x90304000, 0x9430C000, 0x9C190000,
+    0xE000182D };
+
+/* OS_Word 21,1: mouse bounding box in OS units (left, bottom, right, top). */
+static void mouse_box(int l, int b, int r, int t) {
+    u8 blk[9];
+    int q[6];
+    blk[0] = 1;
+    blk[1] = (u8)l; blk[2] = (u8)(l >> 8); blk[3] = (u8)b; blk[4] = (u8)(b >> 8);
+    blk[5] = (u8)r; blk[6] = (u8)(r >> 8); blk[7] = (u8)t; blk[8] = (u8)(t >> 8);
+    q[0] = 21; q[1] = (int)blk;
+    swix(0x07, q);
+}
+
+/* Choose the screen mode and lay out the game lines in it. */
+static void select_screen(void) {
+    char buf[16];
+    int lines = 480, y, r[6];
+    if (sysvar_read("ScarmVM$Display", buf, sizeof buf) > 0) {
+        if (buf[0] == '1' && buf[1] == '3' && !buf[2]) lines = 0;
+        else if (buf[0] == '5' && buf[1] == ':' && buf[2] == '4' && !buf[3]) lines = 440;   /* measured on a 1280 x 1024 panel */
+        else if (buf[0] == 'L' || buf[0] == 'l') lines = 400;
+    }
+    r[0] = 27;
+    if (lines && !swix(OS_CheckModeValid, r) && r[0] == 27) {     /* VGA or multisync monitor */
+        static const u8 m[] = { 22, 27 };
+        os_writen(m, 2);
+        vga = (os_byte(135, 0, 0) >> 8) == 27;
+    }
+    if (vga) {
+        int bottom;
+        screen_rows = 480;
+        game_lines = lines;
+        game_top = (480 - lines) / 2;
+        for (y = 0; y < 200; y++) {
+            row_start[y] = (u16)(game_top + y * lines / 200);
+            row_count[y] = (u8)((y + 1) * lines / 200 - y * lines / 200);
+        }
+        memset(read_screen_base(), 0, 320 * 480);
+        os_byte(19, 0, 0);                                 /* change line timing in the flyback */
+        vidc_write(vga_line, sizeof vga_line / 4);
+        /* keep the pointer over the game picture: x so that pointer + 72 is 0..319 */
+        bottom = game_top + lines - 1;
+        mouse_box(-2 * VGA_POINTER_DX, (479 - bottom) * 2, (319 - VGA_POINTER_DX) * 2 + 1, (479 - game_top) * 2 + 1);
+    } else {
+        static const u8 m[] = { 22, 13 };
+        os_writen(m, 2);
+    }
+    { static const u8 c[] = { 23, 1, 0, 0, 0, 0, 0, 0, 0, 0 }; os_writen(c, sizeof c); }   /* no text cursor */
 }
 
 static void restore_screen(void) {
@@ -307,10 +471,10 @@ int main(void) {
     os_byte(229, 1, 0);                   /* Escape is a key, not an event */
     old_fx225 = os_byte(225, 0x80, 0) & 0xFF;   /* F1-F9 return &81-&89 instead of *Key strings */
     old_fx221 = os_byte(221, 0xC0, 0) & 0xFF;   /* F10-F12 return &CA-&CC */
-    { static const u8 m[] = { 22, 13, 23, 1, 0, 0, 0, 0, 0, 0, 0, 0 }; os_writen(m, sizeof m); }
+    select_screen();
     screen = read_screen_base();
     show_stats = sysvar_set("ScarmVM$Stats");
-    memset(screen, 0, 320 * 256);
+    memset(screen, 0, 320 * screen_rows);
     os_byte(106, 1, 0);                   /* show the mouse pointer */
 
     scumm_main();
