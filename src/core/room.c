@@ -173,6 +173,7 @@ void start_scene(int room) {
     g.vars[VAR_ROOM] = room;
     g.full_redraw = 1;
     fx_reset_shadow();
+    text_clear_strings();                   /* printed text (e.g. the recipe) belongs to the old screen */
     g.do_effect = 1;
     g.room = room;
     /* pseudo rooms (>= 0x80, set up by the pseudoRoom opcode) share another room's data */

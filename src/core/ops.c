@@ -320,11 +320,11 @@ static void op_ifState(void) { int a = vw(P1), b = vb(P2); jump_relative(get_sta
 static void op_ifNotState(void) { int a = vw(P1), b = vb(P2); jump_relative(get_state(a) != b); }
 static void op_getObjectOwner(void) { get_result_pos(); set_result(get_owner(vw(P1))); }
 
+/* ScummVM setOwnerOf: owner 0 removes the object from the inventory (clearOwnerOf); in all
+ * cases the inventory script then runs, so the list on screen follows the change. */
 static void op_setOwnerOf(void) {
     int obj = vw(P1), owner = vb(P2);
-    put_owner(obj, owner);
-    /* ScummVM setOwnerOf also removes inventory entries no longer owned */
-    if (owner == 0 || owner == 15) {
+    if (owner == 0) {
         int i;
         for (i = 0; i < NUM_INVENTORY; i++)
             if (g.inventory[i] == obj) {
@@ -333,7 +333,13 @@ static void op_setOwnerOf(void) {
                 g.inventory_code[i] = 0;
             }
     }
+    put_owner(obj, owner);
     g.full_redraw = 1;
+    if (g.vars[VAR_INVENTORY_SCRIPT]) {
+        s16 args[NUM_SCRIPT_LOCAL];
+        memset(args, 0, sizeof args);
+        run_script(g.vars[VAR_INVENTORY_SCRIPT], 0, 0, args);
+    }
 }
 
 static void op_setClass(void) {
