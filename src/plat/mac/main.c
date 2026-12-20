@@ -1,13 +1,14 @@
 /* ScarmVM Mac front end (SDL2). Shows exactly what VIDC would show: pixel bytes are
  * mapped through the 16 palette registers with VIDC1's 8bpp rules.
  *
- *   scarmvm-mac [datadir]          (default ./Data; scarmvm-mi1's import.py writes out/Data)
+ *   scarmvm-mac [datadir [bootcode]]          (default ./Data; scarmvm-mi1's import.py writes out/Data)
  * Environment (for automated testing):
  *   SCARM_HEADLESS=1             no window, run as fast as possible
  *   SCARM_FRAMES=N               quit after N frames
  *   SCARM_SHOTS=f1,f2,...        save frameNNNNN.png at these frames into $SCARM_SHOTDIR (default shots)
  *   SCARM_TRACE=1                trace every opcode
  *   SCARM_KEYS=f:code,...        inject a key (ASCII, or 315+ for F1...) at frame f
+ *   SCARM_BOOT=code              start the game at a test point (boot script code, e.g. 2222)
  *   SCARM_LOAD=slot              load saved game <slot> (from <datadir>/Saves) at the first frame
  *   SCARM_SAVE=f:slot,...        save the game into <slot> at frame f (no menu)
  *   SCARM_RECORD=dir             append every frame (zlib) to dir/<time>-<pid>.rec; also on if
@@ -427,6 +428,8 @@ int main(int argc, char **argv) {
             if (*e) e++;
         }
     if ((e = getenv("SCARM_LOAD"))) load_slot = atoi(e);
+    if ((e = getenv("SCARM_BOOT"))) scumm_boot_param = atoi(e);
+    if (argc > 2) scumm_boot_param = atoi(argv[2]);
     if ((e = getenv("SCARM_SAVE")))
         for (; *e && nsaves < 16; ) {
             saves[nsaves].frame = atoi(e); while (*e && *e != ':') e++; if (*e) e++;

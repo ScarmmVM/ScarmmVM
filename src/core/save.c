@@ -92,6 +92,7 @@ int load_game(int slot) {
     g.room_data = 0; g.room_pixels = 0; g.room_mask = 0;
     g.quit = keep.quit; g.trace = keep.trace; g.dump_on_exit = keep.dump_on_exit;
     g.copy_protection = keep.copy_protection;
+    g.vars[VAR_SOUNDCARD] = keep.vars[VAR_SOUNDCARD];   /* a machine setting, not game state */
     for (i = 0; i < NUM_STRINGS; i++) g.strings[i] = get_blob();
     for (i = 0; i < NUM_NEWNAMES; i++) g.newname[i] = get_blob();
     for (i = 0; i < NUM_INVENTORY; i++) g.inventory_code[i] = get_blob();

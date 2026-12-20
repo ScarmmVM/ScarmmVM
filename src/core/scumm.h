@@ -217,6 +217,7 @@ extern Engine g;
 /* pseudoRoom: pseudo room (0x80 | n) -> real room. Kept outside Engine so saves from before it
  * existed still load; saved as an optional trailing section. */
 extern u8 resource_mapper[128];
+extern int scumm_boot_param;            /* start-up jump code for the boot script, 0 = normal */
 
 int  scumm_str_len(const u8 *s);       /* escape-aware length of a script string (ops.c) */
 

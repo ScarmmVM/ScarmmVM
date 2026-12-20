@@ -3,6 +3,8 @@
 
 #define VAR_V5_TALK_STRING_Y 54
 
+int scumm_boot_param;              /* set by the front end before scumm_main() */
+
 /* ScummVM: text slot defaults (scumm.cpp, v4 branch). */
 static void reset_strings(void) {
     int i;
@@ -21,6 +23,9 @@ static void reset_vars(void) {
     g.vars[VAR_FIXEDDISK] = 1;
     g.vars[VAR_MACHINE_SPEED] = 2;
     g.vars[VAR_FADE_DELAY] = 3;
+    g.vars[VAR_SOUNDCARD] = 3;                            /* VAR_SOUNDCARD: 3 as ScummVM sets for MI1 Amiga; the
+                                                   scripts pick the music numbers by it, and some rooms
+                                                   (the SCUMM Bar) only start music when it is >= 3 */
     g.vars[VAR_CHARINC] = 4;
     g.vars[VAR_V5_TALK_STRING_Y] = -0x50;
     g.vars[VAR_CURRENT_LIGHTS] = 1 | 4 | 8;     /* room lights on, actors use base palette + colours */
@@ -158,6 +163,12 @@ void scumm_main(void) {
     reset_strings();
     init_screens(16, 144);
     memset(args, 0, sizeof args);
+    /* Boot parameter (ScummVM boot_param): MI1's boot script jumps to a test point when given
+       a code (e.g. 2222 = Part II on the ship, or a room number), if debug mode is on. */
+    if (scumm_boot_param) {
+        args[0] = scumm_boot_param;
+        g.vars[VAR_DEBUGMODE] = 1;
+    }
     run_script(1, 0, 0, args);
     next = plat_millis();
     while (!g.quit) {

@@ -1,5 +1,5 @@
 /* ScarmVM RISC OS front end (A3020, RISC OS 3.10, mode 13).
- *   scarmvm <datadir>      e.g. HostFS:$.!Monkey.Data
+ *   scarmvm <datadir> [code]   e.g. HostFS:$.!Monkey.Data 2222 (code: start-up jump, see the importer README)
  */
 #include "swi.h"
 #include "../../core/scumm.h"
@@ -285,6 +285,13 @@ int main(void) {
     if (*tail < ' ') { os_write0("usage: scarmvm <datadir>"); os_newline(); return 1; }
     while (*tail > ' ' && d < datadir + sizeof datadir - 1) *d++ = *tail++;
     *d = 0;
+    while (*tail == ' ') tail++;                /* optional start-up jump code, e.g. 2222 */
+    {
+        int neg = *tail == '-', v = 0;
+        if (neg) tail++;
+        while (*tail >= '0' && *tail <= '9') v = v * 10 + (*tail++ - '0');
+        scumm_boot_param = neg ? -v : v;
+    }
 
     os_byte(229, 1, 0);                   /* Escape is a key, not an event */
     old_fx225 = os_byte(225, 0x80, 0) & 0xFF;   /* F1-F9 return &81-&89 instead of *Key strings */
