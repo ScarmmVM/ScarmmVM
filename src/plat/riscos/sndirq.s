@@ -1,4 +1,4 @@
-@ SoundDMA Level 1 handler for scarmvm (RISC OS 3.10, VIDC1).
+@ SoundDMA Level 1 handler for ScarmVM (RISC OS 3.10, VIDC1).
 @ SoundDMA calls [block+0] in IRQ mode (IRQs disabled) with
 @   r6 -ve if Level0 changed, r8 = sample period (us), r9 = this block,
 @   r10 = buffer end, r11 = buffer increment (= channels), r12 = buffer start;

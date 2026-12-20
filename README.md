@@ -1,4 +1,4 @@
-# scarmvm
+# ScarmVM
 
 A SCUMM adventure-game interpreter for 32-bit Acorn machines running RISC OS 3, written
 for the **ARM250 in the A3020** (12 MHz, 4 MB, no FPU, no cache). It runs the Amiga version
@@ -7,7 +7,7 @@ of *The Secret of Monkey Island*, at the game's full 10 frames per second, with 
 This repository contains **only the engine**. It contains no game data. To play, you need
 your own copy of the game, converted with an import tool:
 
-- **[scarmvm-mi1](https://github.com/scarmvm/scarmvm-mi1)**: imports Monkey Island 1 from your Amiga disk images and
+- **[ScarmVM-mi1](https://github.com/scarmvm/scarmvm-mi1)**: imports Monkey Island 1 from your Amiga disk images and
   builds a ready-to-run `!Monkey` application plus ADFS install floppies. **Start there.**
 
 ## Status
@@ -90,11 +90,11 @@ docs/NOTES.md      engineering notes: data formats, VIDC details, performance, d
 
 ## Credits and licence
 
-scarmvm follows the behaviour of [ScummVM](https://www.scummvm.org)'s SCUMM engine and its
+ScarmVM follows the behaviour of [ScummVM](https://www.scummvm.org)'s SCUMM engine and its
 TFMX player, and parts are ports of that code. It is therefore licensed under the GNU
 General Public License, version 3 or later (see `LICENSE`). Thanks to the ScummVM team, and
 to Sarah Walker for Arculator.
 
-*Monkey Island* and SCUMM are trademarks of Lucasfilm Ltd. scarmvm is an independent
+*Monkey Island* and SCUMM are trademarks of Lucasfilm Ltd. ScarmVM is an independent
 project, not affiliated with or endorsed by Lucasfilm, LucasArts or Disney. It includes no
 game data. Please use your own copy of the game.

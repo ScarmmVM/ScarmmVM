@@ -1,4 +1,4 @@
-/* scarmvm Mac front end (SDL2). Shows exactly what VIDC would show: pixel bytes are
+/* ScarmVM Mac front end (SDL2). Shows exactly what VIDC would show: pixel bytes are
  * mapped through the 16 palette registers with VIDC1's 8bpp rules.
  *
  *   scarmvm-mac [datadir]          (default ./Data; scarmvm-mi1's import.py writes out/Data)
@@ -279,7 +279,7 @@ int main(int argc, char **argv) {
         }
     if (!headless) {
         if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
-        win = SDL_CreateWindow("scarmvm", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 600, 0);
+        win = SDL_CreateWindow("ScarmVM", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 600, 0);
         ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_PRESENTVSYNC);
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
         tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 320, 200);

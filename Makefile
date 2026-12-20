@@ -1,4 +1,4 @@
-# scarmvm engine.  Build for RISC OS inside the toolchain container:  ./tc make
+# ScarmVM engine.  Build for RISC OS inside the toolchain container:  ./tc make
 # Mac development build (needs SDL2):  make mac
 CC      = arm-none-eabi-gcc
 CFLAGS  = -O2 -march=armv2a -marm -mno-thumb-interwork -mfloat-abi=soft \

@@ -1,4 +1,4 @@
-/* scarmvm: a SCUMM v4 interpreter for Monkey Island 1 (Amiga data) on the Acorn A3020.
+/* ScarmVM: a SCUMM v4 interpreter for Monkey Island 1 (Amiga data) on the Acorn A3020.
  *
  * Behaviour follows ScummVM's engines/scumm (GPL), from which this is derived.
  * Engine state lives in one global struct `g`; modules: res, vm, object, room, gfx,

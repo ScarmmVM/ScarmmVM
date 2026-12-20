@@ -1,4 +1,4 @@
-/* scarmvm RISC OS sound: a SoundDMA Level 1 handler that renders the 8 Paula voices of the two
+/* ScarmVM RISC OS sound: a SoundDMA Level 1 handler that renders the 8 Paula voices of the two
  * TFMX players (music, effects) straight into 8 VIDC1 channels as logarithmic bytes.
  * Samples are converted to VIDC log format once; volume is a log-domain subtraction. */
 #include "swi.h"

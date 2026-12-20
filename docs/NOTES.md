@@ -1,6 +1,6 @@
-# scarmvm engineering notes: SCUMM / Monkey Island 1 → Acorn A3020
+# ScarmVM engineering notes: SCUMM / Monkey Island 1 → Acorn A3020
 
-Paths: `src/`, `dev/` are in this repo (scarmvm). `mi1:tools/...` is the scarmvm-mi1 import-tool
+Paths: `src/`, `dev/` are in this repo (ScarmVM). `mi1:tools/...` is the scarmvm-mi1 import-tool
 repo. `References/`, `emu/` and `build/` are local working folders (game data, ROM, emulator
 checkouts) that are never committed.
 

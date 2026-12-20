@@ -1,4 +1,4 @@
-/* scarmvm platform interface: implemented once for the Mac (SDL) and once for RISC OS. */
+/* ScarmVM platform interface: implemented once for the Mac (SDL) and once for RISC OS. */
 #ifndef PLAT_H
 #define PLAT_H
 

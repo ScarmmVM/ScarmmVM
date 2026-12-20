@@ -1,4 +1,4 @@
-/* scarmvm installer: copies <floppy>.$.Install.* to a destination directory, disk after disk.
+/* ScarmVM installer: copies <floppy>.$.Install.* to a destination directory, disk after disk.
  *
  *   Installer [destination]      default ADFS::4.$.!Monkey
  *
@@ -117,7 +117,7 @@ int main(void) {
     while (*tail == ' ') tail++;
     if (*tail > ' ') { char *d = dest; while (*tail > ' ' && d < dest + sizeof dest - 1) *d++ = *tail++; *d = 0; }
 
-    puts_("Monkey Island (scarmvm) installer"); nl();
+    puts_("Monkey Island (ScarmVM) installer"); nl();
     puts_("Installing to "); puts_(dest); nl(); nl();
     for (;;) {
         puts_("Disk "); put_int(disk); nl();

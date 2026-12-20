@@ -1,4 +1,4 @@
-/* scarmvm RISC OS front end (A3020, RISC OS 3.10, mode 13).
+/* ScarmVM RISC OS front end (A3020, RISC OS 3.10, mode 13).
  *   scarmvm <datadir>      e.g. HostFS:$.!Monkey.Data
  */
 #include "swi.h"

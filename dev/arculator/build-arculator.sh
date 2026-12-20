@@ -1,5 +1,5 @@
 #!/bin/sh
-# Development aid: build Arculator on macOS with the scarmvm patches (main-thread SDL,
+# Development aid: build Arculator on macOS with the ScarmVM patches (main-thread SDL,
 # keyboard bridge, and a control socket for scripted input and screenshots; see README.md).
 #
 #   EMU=~/arc ./build-arculator.sh
