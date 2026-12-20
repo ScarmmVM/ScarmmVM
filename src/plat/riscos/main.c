@@ -126,10 +126,11 @@ void plat_sleep_until(u32 ms) {
 /* ------------------------------------------------------------------ stats display */
 static int old_fx225 = 1, old_fx221 = 1;    /* key settings to restore on exit */
 static int show_stats;                      /* F10, or *Set ScarmVM$Stats 1 to start with it on */
+static int border_black;                    /* pixel byte that is black in the current palette */
 
 static void toggle_stats(void) {
     show_stats = !show_stats;
-    if (!show_stats && screen) memset(screen, 0, 320 * 16);    /* clear the two text rows */
+    if (!show_stats && screen) memset(screen, border_black, 320 * 16);    /* clear the two text rows */
 }
 
 static int sysvar_set(const char *name) {
@@ -223,6 +224,16 @@ void plat_present(const u8 *fb, const u8 *regs) {
         }
         memcpy(cur_regs, regs, 48);
         regs_valid = 1;
+        /* The 28 lines above and below the game are pixel byte 0, whose colour depends on the
+           room's register 0 (red in some daylight rooms). Fill them with this palette's black:
+           the register whose guns are all 0 (SCUMM colour 0 is always fitted exactly). */
+        for (i = 0; i < 16; i++)
+            if (!regs[i * 3] && !regs[i * 3 + 1] && !regs[i * 3 + 2]) break;
+        if (i < 16) {
+            border_black = i;
+            memset(screen, i, 28 * 320);
+            memset(screen + 228 * 320, i, 28 * 320);
+        }
     }
     (void)d; (void)s;
     memcpy(screen + 28 * 320, fb, 320 * 200);         /* LDM/STM block copy (src/rt/mem.s) */
