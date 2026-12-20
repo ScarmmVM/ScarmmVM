@@ -235,3 +235,13 @@ What MI1 (Amiga) actually uses, from the disassembly of every script:
 - Mac test hook: `SCARM_FX=frame:value` sets the room-change effects (e.g. 257 for the iris).
 - Note for Mac screenshot comparisons: each instant room change adds one present, so `SCARM_SHOTS`
   frame numbers after a room change are one higher than before this change.
+
+## Colour: lift off by default (2026-12-20)
+- `mi1:tools/compare.py` renders Amiga | A3020 (lift 3) | A3020 (lift 0) per room. The lift adds the same
+  offset to every gun, which desaturates dark colours: the SCUMM Bar's main brown (3,2,0) became (5,5,0),
+  olive. Matches the user's real-hardware report (bar "washed out", not too dark).
+- Default is now lift 0: 93.9% of background pixels exact across all rooms, the rest ~1.5 levels off
+  (R+G+B summed). `import.py --lift 3` for Arculator, which shows levels 0-3 as black.
+- Still to confirm on the real A3020: a night scene (dock/Lookout) at lift 0.
+- lift(v, 0) used to return 0 (black), so the old lift-test disk's "lift 0" pages were useless.
+- Palette fitting now also counts object image pixels (the forest is all objects).
