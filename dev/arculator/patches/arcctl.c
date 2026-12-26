@@ -18,6 +18,10 @@
  *   wait <ms>
  *   calib <kx> <ky>        set mickeys per framebuffer pixel used by "mouse"
  *   mousemove <dx> <dy>    like mouserel, but returns at once (for smooth glides)
+ *   record start <file.mp4>   record the emulated screen and sound until "record stop":
+ *                          video at 30 fps clocked by the emulated sound (so the two stay in
+ *                          step), encoded by ffmpeg; the sound is muxed in at the stop
+ *   record stop | record status
  *   peek <addr> <len>      read emulated memory at a logical address (hex in, hex out:
  *                          "ok <hex>"); read twice until two copies agree, so a block the
  *                          ARM is half-way through writing isn't returned
@@ -59,6 +63,130 @@ extern uint8_t *mempoint[0x4000];
 extern uint8_t memstat[0x4000];
 
 static char *reply_data;          /* set by a command that returns data ("ok <data>") */
+
+/* ------------------------------------------------------------------ recording
+ * sound_givebuffer() (patched) hands every 50 ms of emulated sound to arcctl_audio(): it goes
+ * to <file>.pcm, and the video is brought up to 30 frames for each second of sound so far by
+ * copying the current screen into a queue. A writer thread pipes the queue to ffmpeg. */
+#define REC_W 640
+#define REC_H 480
+#define REC_FPS 30
+#define REC_RATE 48000
+#define REC_QUEUE 90
+static pthread_mutex_t rec_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t rec_cond = PTHREAD_COND_INITIALIZER;
+static volatile int rec_on;
+static FILE *rec_pcm, *rec_ff;
+static char rec_path[512];
+static uint8_t *rec_q[REC_QUEUE];
+static int rec_head, rec_tail, rec_count, rec_dropped;
+static uint64_t rec_samples, rec_frames;
+static pthread_t rec_thread;
+static uint32_t *rec_grab;
+
+static void *rec_writer(void *arg)
+{
+	(void)arg;
+	for (;;)
+	{
+		uint8_t *f;
+		pthread_mutex_lock(&rec_lock);
+		while (rec_count == 0 && rec_on)
+			pthread_cond_wait(&rec_cond, &rec_lock);
+		if (rec_count == 0 && !rec_on) { pthread_mutex_unlock(&rec_lock); break; }
+		f = rec_q[rec_tail];
+		pthread_mutex_unlock(&rec_lock);
+		fwrite(f, REC_W * REC_H * 4, 1, rec_ff);
+		pthread_mutex_lock(&rec_lock);
+		rec_tail = (rec_tail + 1) % REC_QUEUE; rec_count--;
+		pthread_mutex_unlock(&rec_lock);
+	}
+	return NULL;
+}
+
+/* The current screen, scaled (nearest) into REC_W x REC_H, onto the queue. */
+static void rec_frame(void)
+{
+	static uint32_t last[REC_W * REC_H];
+	int w = 0, h = 0, x, y;
+	uint8_t *dst;
+	if (video_renderer_grab(rec_grab, 2048 * 2048, &w, &h) && w > 0 && h > 0)
+		for (y = 0; y < REC_H; y++)
+			for (x = 0; x < REC_W; x++)
+				last[y * REC_W + x] = rec_grab[(y * h / REC_H) * w + x * w / REC_W];
+	pthread_mutex_lock(&rec_lock);
+	if (rec_count == REC_QUEUE) { rec_dropped++; pthread_mutex_unlock(&rec_lock); return; }
+	dst = rec_q[rec_head];
+	pthread_mutex_unlock(&rec_lock);
+	memcpy(dst, last, sizeof last);
+	pthread_mutex_lock(&rec_lock);
+	rec_head = (rec_head + 1) % REC_QUEUE; rec_count++;
+	pthread_cond_signal(&rec_cond);
+	pthread_mutex_unlock(&rec_lock);
+	rec_frames++;
+}
+
+void arcctl_audio(const int16_t *buf, int samples)      /* stereo pairs */
+{
+	if (!rec_on) return;
+	fwrite(buf, 4, samples, rec_pcm);
+	rec_samples += samples;
+	while (rec_frames < rec_samples * REC_FPS / REC_RATE)
+		rec_frame();
+}
+
+static const char *record(const char *args)
+{
+	static char status[200];
+	char sub[16], path[480];
+	if (!args || sscanf(args, "%15s", sub) != 1) return "usage: record start file.mp4 | stop | status";
+	if (!strcmp(sub, "status"))
+	{
+		snprintf(status, sizeof status, "%s frames %llu sound %.1fs queued %d dropped %d", rec_on ? "recording" : "idle",
+		         (unsigned long long)rec_frames, rec_samples / (double)REC_RATE, rec_count, rec_dropped);
+		reply_data = status;
+		return NULL;
+	}
+	if (!strcmp(sub, "start"))
+	{
+		char cmd[1400];
+		int i;
+		if (rec_on) return "already recording";
+		if (sscanf(args, "%15s %479[^\n]", sub, path) != 2) return "usage: record start file.mp4";
+		snprintf(rec_path, sizeof rec_path, "%s", path);
+		snprintf(cmd, sizeof cmd, "%s.pcm", rec_path);
+		if (!(rec_pcm = fopen(cmd, "wb"))) return "cannot write the sound file";
+		/* 2x nearest neighbour keeps the pixels sharp; then up to 1440x1080 for YouTube */
+		snprintf(cmd, sizeof cmd, "/opt/homebrew/bin/ffmpeg -loglevel error -y -f rawvideo -pix_fmt bgr0 "
+		         "-s %dx%d -framerate %d -i - -vf scale=1280:960:flags=neighbor,scale=1440:1080:flags=bicubic "
+		         "-c:v libx264 -preset veryfast -crf 16 -pix_fmt yuv420p '%s.video.mp4' 2>'%s.ffmpeg.log'",
+		         REC_W, REC_H, REC_FPS, rec_path, rec_path);
+		if (!(rec_ff = popen(cmd, "w"))) { fclose(rec_pcm); return "cannot start ffmpeg"; }
+		if (!rec_grab) rec_grab = malloc(2048 * 2048 * 4);
+		for (i = 0; i < REC_QUEUE; i++) if (!rec_q[i]) rec_q[i] = malloc(REC_W * REC_H * 4);
+		rec_head = rec_tail = rec_count = rec_dropped = 0;
+		rec_samples = rec_frames = 0;
+		rec_on = 1;
+		pthread_create(&rec_thread, NULL, rec_writer, NULL);
+		return NULL;
+	}
+	if (!strcmp(sub, "stop"))
+	{
+		char cmd[1600];
+		if (!rec_on) return "not recording";
+		rec_on = 0;
+		pthread_mutex_lock(&rec_lock); pthread_cond_signal(&rec_cond); pthread_mutex_unlock(&rec_lock);
+		pthread_join(rec_thread, NULL);
+		pclose(rec_ff);
+		fclose(rec_pcm);
+		snprintf(cmd, sizeof cmd, "/opt/homebrew/bin/ffmpeg -loglevel error -y -i '%s.video.mp4' -f s16le -ar %d -ac 2 "
+		         "-i '%s.pcm' -c:v copy -c:a aac -b:a 192k -shortest '%s' 2>>'%s.ffmpeg.log'",
+		         rec_path, REC_RATE, rec_path, rec_path, rec_path);
+		if (system(cmd) != 0) return "mux failed (the .video.mp4 and .pcm files are kept)";
+		return NULL;
+	}
+	return "usage: record start file.mp4 | stop | status";
+}
 
 static int peek_once(uint32_t addr, int len, uint8_t *out)
 {
@@ -286,6 +414,8 @@ static const char *do_command(char *line)
 	}
 	if (!strcmp(cmd, "peek"))
 		return peek(rest);
+	if (!strcmp(cmd, "record"))
+		return record(rest);
 	if (!strcmp(cmd, "mouse"))
 	{
 		int x, y;

@@ -2,6 +2,8 @@
 
   python3 live.py STEPS [--boot] [--from N] [--to M]
       --boot     reset the emulated machine first, then launch the game from the desktop
+      --record F with --boot: record the emulated screen and sound to F (arcctl record)
+      --stop-record   stop the recording after the last step
       --from N   start at step N (the game is already where step N expects it)
       --to M     stop after step M
   python3 live.py STEPS --exec "statement"     one extra statement now (logged, not added to STEPS)
@@ -46,9 +48,14 @@ a = arc.Arc()
 if '--boot' in args:
     log('=== boot')
     if os.path.exists(STATE): os.unlink(STATE)
-    a.cmd('reset')
-    time.sleep(3)
-    desk.Desk(a).launch()
+    d = desk.Desk(a)
+    if opt('--record'):                       # the video starts with the machine booting
+        try: a.cmd('record stop')
+        except RuntimeError: pass
+        a.cmd(f'record start {opt("--record")}')
+        log(f'recording to {opt("--record")}')
+    d.boot()
+    d.launch()
     log('game started')
 p = driver.Player(a, log=log)
 if '--boot' not in args:
@@ -91,3 +98,8 @@ for n in range(first, last + 1):
     save_state()
     log(f'  done in {time.monotonic() - t:.1f}s (run {(time.monotonic() - T0) / 60:.1f} min)')
 print(f'finished steps {first}-{last} in {(time.monotonic() - T0) / 60:.1f} min; state: {p.s.summary()}')
+if '--stop-record' in args:                    # the end of the take: keep a few seconds, then stop
+    time.sleep(5)
+    log('stopping the recording')
+    a.cmd('record stop')
+    log('recording stopped')

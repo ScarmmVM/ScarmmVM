@@ -391,4 +391,28 @@ if 'ARC_VIDCLOG' not in c:
         c = '#include <stdlib.h>\n' + c
     save('vidc.c', c)
 
+# ---------------------------------------------------------------- sound_sdl2.c
+# Recording (arcctl "record"): every buffer of emulated sound also goes to arcctl_audio(),
+# after the gain and before the "far enough ahead" check that may drop a buffer.
+a = load('sound_sdl2.c')
+if 'arcctl_audio' not in a:
+    a = sub1(a, '''	if (SDL_GetQueuedAudioSize(audio_device) > MAX_QUEUED_SIZE)
+		return;
+
+	for (int i = 0; i < 2400*2; i++)''', '''	for (int i = 0; i < 2400*2; i++)''', 'sound: move the drop check')
+    a = sub1(a, '''	SDL_QueueAudio(audio_device, buf, 2400*4);
+}
+
+void sound_givebufferdd''', '''	{
+		extern void arcctl_audio(const int16_t *buf, int samples);
+		arcctl_audio(buf, 2400);
+	}
+	if (SDL_GetQueuedAudioSize(audio_device) > MAX_QUEUED_SIZE)
+		return;
+	SDL_QueueAudio(audio_device, buf, 2400*4);
+}
+
+void sound_givebufferdd''', 'sound: recording tap')
+    save('sound_sdl2.c', a)
+
 print('patched')

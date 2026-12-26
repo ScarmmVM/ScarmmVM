@@ -9,7 +9,7 @@ import math, os, random, struct, time, zlib
 
 PX_PER_MICKEY = 1.5                # desktop pixels per mickey, both ways (measured)
 HOSTFS = (32, 446)                 # icon bar
-MONKEY = (141, 44)                 # !Monkey in the HostFS root window (it opens top left)
+MONKEY = (46, 44)                  # !Monkey, the only item in the HostFS root window (top left)
 SHOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'desk.png')
 
 def _png(path):
@@ -89,6 +89,20 @@ class Desk:
         if double:
             time.sleep(self.rng.uniform(0.05, 0.12))
             self.a.cmd('click select')
+
+    def boot(self, tries=3):
+        """Reset the machine and wait for the desktop (resetting again if a boot hangs)."""
+        for attempt in range(tries):
+            self.a.cmd('reset')
+            self.pos = (320, 240)
+            time.sleep(4)                     # the old desktop is still on screen just after a reset
+            try:
+                self.wait_desktop(timeout=60)
+                time.sleep(1.5)               # let the desktop finish starting
+                return
+            except RuntimeError:
+                pass
+        raise RuntimeError('the machine did not boot to the desktop')
 
     def launch(self):
         """Booted desktop -> HostFS window -> double-click !Monkey; returns when the game runs."""
