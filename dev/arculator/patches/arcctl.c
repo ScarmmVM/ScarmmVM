@@ -17,10 +17,15 @@
  *   disc <drive> <path>    insert a floppy image (0-3); eject <drive> removes it
  *   wait <ms>
  *   calib <kx> <ky>        set mickeys per framebuffer pixel used by "mouse"
+ *   mousemove <dx> <dy>    like mouserel, but returns at once (for smooth glides)
+ *   peek <addr> <len>      read emulated memory at a logical address (hex in, hex out:
+ *                          "ok <hex>"); read twice until two copies agree, so a block the
+ *                          ARM is half-way through writing isn't returned
  */
 #include <SDL.h>
 #include <errno.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -48,6 +53,47 @@ static char sock_path[512];
 static double calib_x = 2.0 / 3.0, calib_y = 4.0 / 3.0;
 
 static void msleep(int ms) { usleep(ms * 1000); }
+
+/* Arculator's logical memory map: 4 KB pages; memstat 0 = unmapped. */
+extern uint8_t *mempoint[0x4000];
+extern uint8_t memstat[0x4000];
+
+static char *reply_data;          /* set by a command that returns data ("ok <data>") */
+
+static int peek_once(uint32_t addr, int len, uint8_t *out)
+{
+	int i;
+	for (i = 0; i < len; i++)
+	{
+		uint32_t a = addr + i, c = (a >> 12) & 0x3FFF;
+		if (!memstat[c]) return -1;
+		out[i] = mempoint[c][a];
+	}
+	return 0;
+}
+
+static const char *peek(const char *args)
+{
+	static uint8_t a[65536], b[65536];
+	static char hex[2 * 65536 + 1];
+	unsigned addr, len;
+	int i, tries;
+	if (!args || sscanf(args, "%x %u", &addr, &len) != 2 || len == 0 || len > sizeof a) return "usage: peek hexaddr len";
+	for (tries = 0; tries < 20; tries++)
+	{
+		if (peek_once(addr, len, a) || peek_once(addr, len, b)) return "unmapped";
+		if (!memcmp(a, b, len)) break;
+		usleep(2000);
+	}
+	for (i = 0; i < (int)len; i++)
+	{
+		static const char *d = "0123456789abcdef";
+		hex[2 * i] = d[a[i] >> 4]; hex[2 * i + 1] = d[a[i] & 15];
+	}
+	hex[2 * len] = 0;
+	reply_data = hex;
+	return NULL;
+}
 
 /* Wait for the emulated keyboard controller to consume queued mouse motion. */
 static void drain_mouse(void)
@@ -231,6 +277,15 @@ static const char *do_command(char *line)
 		drain_mouse();
 		return NULL;
 	}
+	if (!strcmp(cmd, "mousemove"))
+	{
+		int dx, dy;
+		if (!rest || sscanf(rest, "%d %d", &dx, &dy) != 2) return "usage: mousemove dx dy";
+		arcctl_add_mickeys(dx, dy);
+		return NULL;
+	}
+	if (!strcmp(cmd, "peek"))
+		return peek(rest);
 	if (!strcmp(cmd, "mouse"))
 	{
 		int x, y;
@@ -318,9 +373,19 @@ static void serve(int fd)
 
 			*nl = 0;
 			if (nl > buf && nl[-1] == '\r') nl[-1] = 0;
+			reply_data = NULL;
 			err = do_command(buf);
-			snprintf(reply, sizeof(reply), err ? "err %s\n" : "ok\n", err);
-			write(fd, reply, strlen(reply));
+			if (!err && reply_data)
+			{
+				write(fd, "ok ", 3);
+				write(fd, reply_data, strlen(reply_data));
+				write(fd, "\n", 1);
+			}
+			else
+			{
+				snprintf(reply, sizeof(reply), err ? "err %s\n" : "ok\n", err);
+				write(fd, reply, strlen(reply));
+			}
 			used -= (nl + 1 - buf);
 			memmove(buf, nl + 1, used + 1);
 		}
@@ -370,6 +435,7 @@ void arcctl_start(const char *path)
 		return;
 	}
 	running = 1;
+	signal(SIGPIPE, SIG_IGN);	/* a client that hangs up mid-reply must not kill the emulator */
 	pthread_create(&thread, NULL, server_thread, NULL);
 }
 

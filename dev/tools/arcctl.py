@@ -6,7 +6,7 @@
   arcctl.py - < script.txt        (one command per line)
 
 Commands: key, keydown, keyup, combo, type, mouserel, mouse, calib, click, button,
-screenshot, reset, wait, disc, eject (see dev/arculator/patches/arcctl.c).
+screenshot, reset, wait, disc, eject, mousemove, peek (see dev/arculator/patches/arcctl.c).
 The socket is $ARCULATOR_SOCK, default ../../../emu/arculator/arculator.sock from this file.
 """
 import os, socket, sys
@@ -27,7 +27,9 @@ def main():
             continue
         f.write(line + '\n'); f.flush()
         reply = f.readline().strip()
-        if reply != 'ok':
+        if reply.startswith('ok '):
+            print(reply[3:])
+        elif reply != 'ok':
             print(f'{line}: {reply}', file=sys.stderr)
             status = 1
     sys.exit(status)

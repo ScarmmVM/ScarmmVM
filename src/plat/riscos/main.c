@@ -494,6 +494,10 @@ int main(void) {
     screen = read_screen_base();
     show_stats = sysvar_set("ScarmmVM$Stats");
     scumm_trace_input = sysvar_set("ScarmmVM$Dump");    /* with the dump: log clicks and walks too */
+    {   /* dev/longplay drives the game from outside the emulator and reads this block */
+        extern int probe_on;
+        probe_on = sysvar_set("ScarmmVM$Probe");
+    }
     memset(screen, 0, 320 * screen_rows);
     os_byte(106, 1, 0);                   /* show the mouse pointer */
 

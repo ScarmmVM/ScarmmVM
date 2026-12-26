@@ -222,6 +222,11 @@ static void add_linebreaks(u8 *s, int maxwidth) {
 
 /* ------------------------------------------------------------------ talking */
 static void restore_charset_bg(void) {
+    /* ScummVM restoreCharsetBg: the text position starts again only here, so a message after
+       one that ended in \keep carries on where it stopped (e.g. the pirates' "The three
+       trials!" chorus, three lines in three colours). */
+    next_left = g.string[0].xpos;
+    next_top = g.string[0].ypos + g.screen_top;
     if (talk_bottom > talk_top)
         memset(talk_layer + talk_top * SCREEN_W, 0xFF, (talk_bottom - talk_top) * SCREEN_W);
     talk_top = SCREEN_H; talk_bottom = 0;
@@ -276,7 +281,7 @@ static int new_line(int center, int xpos) {
 void text_update(void) {
     Actor *a = 0;
     StringTab *st = &g.string[0];
-    int c, center, xpos, ypos, maxwidth;
+    int c, center, xpos, maxwidth;
     if (!have_msg) return;
     if (g.camera_dest_x / 8 != g.camera_x / 8 || g.camera_x != g.camera_last_x) return;
     if (talking_actor != 0xFF) a = &g.actors[talking_actor];
@@ -291,7 +296,6 @@ void text_update(void) {
         if (st->xpos > SCREEN_W - 80) st->xpos = SCREEN_W - 80;
     }
     xpos = st->xpos;
-    ypos = st->ypos + g.screen_top;
     center = st->center;
     text_color = charset_color;
     set_cur_id(st->charset ? st->charset : g.string[0].t_charset);
@@ -301,12 +305,11 @@ void text_update(void) {
     g.talk_delay = 60;
     if (!keep_text) restore_charset_bg();
     maxwidth = st->right - xpos;
-    if (center) { if (maxwidth > xpos) maxwidth = xpos; maxwidth *= 2; }
+    if (center) { if (maxwidth > next_left) maxwidth = next_left; maxwidth *= 2; }
     add_linebreaks(msg + msg_pos, maxwidth);
     start_left = xpos;
-    next_left = center ? xpos - line_width(msg + msg_pos) / 2 : xpos;
+    if (center) next_left -= line_width(msg + msg_pos) / 2;
     if (next_left < 0) next_left = 0;
-    next_top = ypos;
     for (;;) {
         c = msg[msg_pos++];
         if (c == 0) { have_msg = 1; keep_text = 0; break; }

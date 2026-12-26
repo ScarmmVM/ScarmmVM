@@ -72,10 +72,17 @@ class Player:
             self.still -= 1
         else:
             ax, ay = self.anchor
-            r = self.rng.choice((0.5, 1, 1, 1.5, 2, 3))
+            far = self.rng.random() < 0.08            # now and then the hand shifts a little further
+            if far:
+                r = self.rng.uniform(6, 20)
+                n = self.rng.randint(4, 10)
+            else:                                     # mostly a pixel or two around where it was left
+                r = self.rng.choice((0.5, 1, 1, 1.5, 2, 3))
+                n = self.rng.randint(5, 20)
             ang = self.rng.uniform(0, 2 * math.pi)
             to = (max(0, min(319, ax + r * math.cos(ang))), max(0, min(199, ay + r * math.sin(ang))))
-            n = self.rng.randint(5, 20)
+            if far:
+                self.anchor = to                      # and rests in the new place
             self.drift = ((self.b.x, self.b.y), to, n, n)
         return self.tick()
 
@@ -367,13 +374,45 @@ class Player:
         self.click()
         self.tick()
 
+    DEFAULT_VERB = 182        # the verb the game highlights for what's under the pointer
+
+    def sentence_verb_is(self, verb):
+        """The sentence line already starts with this verb (e.g. Walk to, after an action)."""
+        sent = clean(self.s.sentence).lower().strip()
+        return sent == verb.lower() or sent.startswith(verb.lower() + ' ')
+
+    def default_action(self, verb, spec):
+        """If pointing at spec makes the game highlight `verb`, do it with a right click
+        (as players do) and return True. Walk to is just a left click."""
+        v = self.verb_rect(verb)
+        if not v or verb.lower() == 'walk to':
+            return False
+        if isinstance(spec, str) and spec.startswith('inv:'):
+            self.scroll_inventory_to(spec[4:])
+        if not self.hover(spec):
+            return False
+        for _ in range(2):                          # the highlight follows a frame later
+            if self.s.vars[self.DEFAULT_VERB] == v.id:
+                break
+            self.tick()
+        if self.s.vars[self.DEFAULT_VERB] != v.id:
+            return False                            # not the default: use the verb panel
+        self.pause(0.08, 0.3)
+        self.click(2)
+        self.tick()
+        return True
+
     def do(self, verb, a, b=None, wait=True):
         """One sentence: verb, object and optionally a second object."""
         self.log(f'f{self.s.frame} r{self.s.room}: {verb} {a}' + (f' / {b}' if b is not None else ''))
         self.ensure_visible(b if b is not None and not str(b).startswith('inv:') else a)
         self.ensure_visible(a)
-        self.click_verb(verb)
-        self.pick(a, verb)
+        if b is None and self.default_action(verb, a):
+            pass                                    # right-clicked: the game's default verb
+        else:
+            if not self.sentence_verb_is(verb):
+                self.click_verb(verb)
+            self.pick(a, verb)
         if b is not None:
             self.wait(0.15)
             self.pick(b)
