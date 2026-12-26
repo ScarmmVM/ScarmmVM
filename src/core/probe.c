@@ -23,6 +23,24 @@ static void copy_conv(u8 *dst, const u8 *src, int size) {
     dst[j] = 0;
 }
 
+/* Names hardly ever change, and converting every object's and verb's name each frame cost the
+ * A3020 time. A slot is converted again only when its source string changes
+ * (same pointer and checksum); names with escape codes can depend on variables, so those
+ * are always converted. */
+typedef struct { const u8 *src; u32 sum; } ConvCache;
+static ConvCache verb_cache[PROBE_VERBS], obj_cache[PROBE_OBJS];
+
+static void copy_conv_cached(ConvCache *c, u8 *dst, const u8 *src, int size) {
+    u32 sum = 0;
+    int esc = 0;
+    const u8 *q;
+    if (src)
+        for (q = src; *q; q++) { sum = sum * 31 + *q; if (*q == 0xFF || *q == 0xFE) esc = 1; }
+    if (!esc && c->src == src && c->sum == sum && src) return;
+    c->src = esc ? 0 : src; c->sum = sum;
+    copy_conv(dst, src, size);
+}
+
 void probe_update(void) {
     int i, n;
     const u8 *m;
@@ -73,7 +91,7 @@ void probe_update(void) {
         p = &probe.verbs[n++];
         p->id = v->verbid; p->x = v->x; p->y = v->y; p->x2 = v->x2; p->y2 = v->y2;
         p->curmode = v->curmode; p->type = v->type; p->saveid = v->saveid;
-        copy_conv(p->name, verb_name(i), sizeof p->name);
+        copy_conv_cached(&verb_cache[n - 1], p->name, verb_name(i), sizeof p->name);
     }
     probe.nverbs = n;
     for (i = 1, n = 0; i < NUM_LOCAL_OBJECTS && n < PROBE_OBJS; i++) {
@@ -85,7 +103,14 @@ void probe_update(void) {
         p->walk_x = o->walk_x; p->walk_y = o->walk_y;
         p->state = o->state; p->owner = get_owner(o->id); p->parent = o->parent; p->parentstate = o->parentstate;
         p->cls = g.class_data[o->id];
-        copy_conv(p->name, get_obj_or_actor_name(o->id), sizeof p->name);
+        {   /* the name without get_obj_or_actor_name's search of every object slot */
+            const u8 *nm = 0;
+            int k;
+            for (k = 0; k < NUM_NEWNAMES; k++)
+                if (g.newname_obj[k] == o->id) { nm = g.newname[k]; break; }
+            if (!nm) { const u8 *oc = g.room_data + o->oc; nm = oc + oc[18]; }
+            copy_conv_cached(&obj_cache[n - 1], p->name, nm, sizeof p->name);
+        }
     }
     probe.nobjs = n;
     for (i = 0, n = 0; i < NUM_INVENTORY && n < PROBE_INV; i++)
