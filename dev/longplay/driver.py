@@ -299,7 +299,8 @@ class Player:
                     ex, ey0, cam = self.s.ego.x, self.s.ego.y, self.s.camera_x
                     self.click()
                     self.wait_ready(timeout=60)
-                    if (self.s.ego.x, self.s.ego.y) != (ex, ey0) or self.s.camera_x != cam:
+                    dx = self.s.ego.x - ex
+                    if self.s.camera_x != cam or (dx >= 8 if x >= 320 else dx <= -8):
                         return                                    # got somewhere
             ey = self.screen_of_room(self.s.ego.x, self.s.ego.y)[1]
         raise Stuck(f'no free floor towards {x:.0f},{y:.0f}')

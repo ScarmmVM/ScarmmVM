@@ -46,7 +46,7 @@ static void process_input(void) {
     g.key = in.key;
     if (g.key && g.key == g.vars[VAR_MAINMENU_KEY]) { save_menu(); g.key = 0; }
     if (g.key && g.key == g.vars[VAR_CUTSCENEEXIT_KEY]) { abort_cutscene(); g.key = 0; }
-    if (g.key && g.key == g.vars[VAR_TALKSTOP_KEY]) { g.talk_delay = 0; g.key = 0; }
+    if (g.key == '.') { g.talk_delay = 0; g.key = 0; }       /* v4: '.' always skips a line */
     g.vars[VAR_MOUSE_X] = g.mouse_x;
     g.vars[VAR_MOUSE_Y] = g.mouse_y;
     if (g.mouse_y >= g.screen_top && g.mouse_y < g.screen_top + g.screen_height) {
@@ -164,6 +164,11 @@ void scumm_dump_state(void) {
                     LOG("    limb %d: pos %x start %x end %x frame %x", l, a->cost.curpos[l],
                         a->cost.start[l], a->cost.end[l], a->cost.frame[l]);
         }
+    }
+    for (i = 0; i < box_num(); i++) {
+        BoxCoords c = box_coords(i);
+        LOG("  box %d flags %x  (%d,%d) (%d,%d) (%d,%d) (%d,%d)", i, box_get_flags(i),
+            c.ul.x, c.ul.y, c.ur.x, c.ur.y, c.lr.x, c.lr.y, c.ll.x, c.ll.y);
     }
     for (i = 0; i < NUM_SCRIPT_SLOT; i++) {
         ScriptSlot *s = &g.slot[i];

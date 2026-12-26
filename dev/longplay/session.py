@@ -20,7 +20,9 @@ SHOT = os.path.join(HERE, 'shot.png')
 out = io.StringIO()
 
 def log(*a):
-    print(*a, file=out)
+    try: f = p.s.frame
+    except Exception: f = '-'
+    print(f'[{f}]', *a, file=out)
 
 def start():
     global m, p, env
@@ -46,7 +48,9 @@ def start():
                 except Exception:
                     log(f'REPLAY FAILED at step {n}: {line.strip()}')
                     log(traceback.format_exc(limit=2))
-                    return
+                    break
+        timing.close()
+        open(os.path.join(os.path.dirname(STEPS), 'replay.log'), 'w').write(out.getvalue())
 
 def steps():
     return [l for l in open(STEPS)] if os.path.exists(STEPS) else []
