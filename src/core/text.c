@@ -183,7 +183,8 @@ void text_convert_message(const u8 *src, u8 *dst, int size) {
                 if (g.verbs[i].verbid == v && g.verbs[i].saveid == 0) { d += put_converted(d, verb_name(i), end - d + 16); break; }
             break;
         case 6: d += put_converted(d, get_obj_or_actor_name(read_var(v)), end - d + 16); break;
-        case 7: v = read_var(v); if (v >= 0 && v < NUM_STRINGS) d += put_converted(d, g.strings[v], end - d + 16); break;
+        case 7:                                     /* string resource: the number itself in v4/v5 (ScummVM convertStringMessage reads a variable only in v3 and v6+) */
+            if (v >= 0 && v < NUM_STRINGS) d += put_converted(d, g.strings[v], end - d + 16); break;
         default:                                    /* 9 anim, 10 sound, 12 colour, 13, 14 charset: keep */
             *d++ = 0xFF; *d++ = c; *d++ = v; *d++ = v >> 8;
         }
@@ -440,6 +441,7 @@ int text_draw_verb(u8 *fb, int x, int y, const u8 *s, int color, int charset) {
 
 int text_font_height(void) { return font_height; }
 int text_have_msg(void) { return have_msg; }
+const u8 *text_current_msg(int *actor) { *actor = talking_actor; return msg; }
 
 /* After loading a save game: no message in progress, nothing on screen. */
 void text_reset(void) {

@@ -328,6 +328,7 @@ int  text_draw_verb(u8 *layer, int x, int y, const u8 *s, int color, int charset
 int  text_font_height(void);
 int  text_have_msg(void);
 void text_convert_message(const u8 *src, u8 *dst, int size);
+const u8 *text_current_msg(int *actor);  /* converted message text and talking actor (probe) */
 void scumm_main(void);
 void scumm_dump_state(void);            /* debugging: engine state through plat_log */
 extern int scumm_trace_input;           /* debugging: log clicks and the ego's walks */

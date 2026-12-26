@@ -15,6 +15,11 @@
  *                                ./recordings exists. Watch them with: scarmmvm-mac --watch dir
  *   SCARM_FX=f:effect            at frame f, set the room-change effects as oldRoomEffect would
  *                                (e.g. 257 = iris out and in, -32383 = instant)
+ *   SCARM_CONTROL=1              lockstep control by a driver (dev/longplay): before each frame read
+ *                                lines from stdin: "f x y buttons key" runs one frame with that input,
+ *                                "save n" / "load n" save or load slot n, "q" quits. After each
+ *                                poll (before the lines are read) the probe block (src/core/probe.h)
+ *                                is written to stdout.
  *   SCARM_CLICKS=f:x:y[:b],...   at frame f move to (x, y) and press buttons b (default 1 = select,
  *                                0 = just move, 2 = adjust)
  */
@@ -29,6 +34,7 @@
 #include <sys/stat.h>
 #include "../../core/scumm.h"
 #include "../../core/tfmx.h"
+#include "../../core/probe.h"
 
 static const char *datadir = "Data";
 static SDL_Window *win;
@@ -44,6 +50,9 @@ static struct { int frame, slot; } saves[16];
 static int nsaves;
 static int nclicks;
 static u32 fake_ms;
+static int control;
+static u8 last_fb[320 * 200], last_regs[48];
+static void save_png_path(const u8 *fb, const u8 *regs, const char *path);
 
 /* ------------------------------------------------------------------ files and memory */
 static FILE *open_data(const char *name) {
@@ -159,6 +168,23 @@ void plat_poll(PlatInput *in) {
             }
             }
         }
+    } else if (control) {
+        char line[256];
+        /* one probe per poll (effects can present extra frames in between) */
+        fwrite(&probe, sizeof probe, 1, stdout); fflush(stdout);
+        for (;;) {
+            int x, y, b, k, n;
+            if (!fgets(line, sizeof line, stdin) || line[0] == 'q') { in->quit = 1; g.quit = 1; break; }
+            if (!strncmp(line, "shot ", 5)) {
+                char *nl = strchr(line, '\n'); if (nl) *nl = 0;
+                save_png_path(last_fb, last_regs, line + 5);
+                continue;
+            }
+            if (!strncmp(line, "dump", 4)) { scumm_dump_state(); continue; }
+            if (sscanf(line, "save %d", &n) == 1) { fprintf(stderr, "control: save %d %s\n", n, save_game(n) ? "ok" : "FAILED"); continue; }
+            if (sscanf(line, "load %d", &n) == 1) { fprintf(stderr, "control: load %d %s\n", n, load_game(n) ? "ok" : "FAILED"); continue; }
+            if (sscanf(line, "f %d %d %d %d", &x, &y, &b, &k) == 4) { mouse_x = x; mouse_y = y; buttons = b; in->key = k; break; }
+        }
     } else {
         buttons = 0;
         for (i = 0; i < nkeys; i++)
@@ -204,10 +230,15 @@ static void png_chunk(FILE *f, const char *type, const unsigned char *d, u32 n) 
 }
 
 static void save_png(const u8 *fb, const u8 *regs, int n) {
+    char path[300];
+    { const char *d = getenv("SCARM_SHOTDIR"); if (!d) d = "shots"; mkdir(d, 0755);
+      snprintf(path, sizeof path, "%s/frame%05d.png", d, n); }
+    save_png_path(fb, regs, path);
+}
+static void save_png_path(const u8 *fb, const u8 *regs, const char *path) {
     static unsigned char raw[200 * (320 * 3 + 1)], z[200 * (320 * 3 + 1) + 1024];
     unsigned char ihdr[13];
     uLongf zl = sizeof z;
-    char path[128];
     FILE *f;
     int x, y;
     for (y = 0; y < 200; y++) {
@@ -220,8 +251,6 @@ static void save_png(const u8 *fb, const u8 *regs, int n) {
         }
     }
     compress2(z, &zl, raw, sizeof raw, 6);
-    { const char *d = getenv("SCARM_SHOTDIR"); if (!d) d = "shots"; mkdir(d, 0755);
-      snprintf(path, sizeof path, "%s/frame%05d.png", d, n); }
     f = fopen(path, "wb");
     if (!f) return;
     fwrite("\x89PNG\r\n\x1a\n", 1, 8, f);
@@ -264,6 +293,8 @@ static void record_frame(const u8 *fb, const u8 *regs) {
 void plat_present(const u8 *fb, const u8 *regs) {
     int i;
     if (rec) record_frame(fb, regs);
+    memcpy(last_fb, fb, sizeof last_fb); memcpy(last_regs, regs, sizeof last_regs);
+
     for (i = 0; i < nshots; i++)
         if (shots[i] == frame_no) save_png(fb, regs, frame_no);
     if (!headless) {
@@ -414,6 +445,7 @@ int main(int argc, char **argv) {
     if (argc > 1) datadir = argv[1];
     record_open();
     headless = getenv("SCARM_HEADLESS") != NULL;
+    if (getenv("SCARM_CONTROL")) { control = headless = 1; probe_on = 1; }
     if ((e = getenv("SCARM_FRAMES"))) max_frames = atoi(e);
     if ((e = getenv("SCARM_TRACE"))) g.trace = 1;
     g.dump_on_exit = headless || getenv("SCARM_DUMP") != NULL;
