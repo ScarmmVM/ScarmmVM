@@ -145,6 +145,10 @@ void plat_poll(PlatInput *in) {
     SDL_Event e;
     int i;
     memset(in, 0, sizeof *in);
+    if (!headless && load_slot && frame_no >= 1) {         /* SCARM_LOAD in a window too */
+        fprintf(stderr, "harness: load slot %d: %s\n", load_slot, load_game(load_slot) ? "ok" : "FAILED");
+        load_slot = 0;
+    }
     if (!headless) {
         while (SDL_PollEvent(&e)) {
             switch (e.type) {

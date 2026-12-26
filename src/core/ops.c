@@ -443,17 +443,22 @@ static void op_loadRoom(void) {
 static void op_loadRoomWithEgo(void) {
     int obj = vw(P1), room = vb(P2), x, y, x2, y2, dir, oldDir;
     Actor *a = deref_actor(g.vars[VAR_EGO]);
-    a->room = room;
+    /* ScummVM o5_loadRoomWithEgo: a real put, so the ego is hidden until the new room shows
+       him (a costume change during the room change then still gets its init animation) */
+    actor_put(a, a->x, a->y, room);
     oldDir = a->facing;
+    g.ego_positioned = 0;
     x = fetch_sword();
     y = fetch_sword();
     g.vars[VAR_WALKTO_OBJ] = obj;
     start_scene(a->room);
     g.vars[VAR_WALKTO_OBJ] = 0;
     if (where_is_object(obj) != WIO_ROOM) FATAL("loadRoomWithEgo: object %d not in room %d", obj, g.room);
-    get_object_xy_pos(obj, &x2, &y2, &dir);
-    actor_put(a, x2, y2, g.room);
-    if (a->facing == oldDir) actor_turn_to(a, (dir + 180) % 360);
+    if (!g.ego_positioned) {
+        get_object_xy_pos(obj, &x2, &y2, &dir);
+        actor_put(a, x2, y2, g.room);
+        if (a->facing == oldDir) actor_set_direction(a, dir + 180);
+    }
     a->moving = 0;
     g.camera_x = g.camera_dest_x = a->x;
     set_camera_follows(a);

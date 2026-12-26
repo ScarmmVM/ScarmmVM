@@ -158,6 +158,8 @@ static void set_direction(Actor *a, int dir) {
     a->needRedraw = 1;
 }
 
+void actor_set_direction(Actor *a, int dir) { set_direction(a, dir); }
+
 void actor_turn_to(Actor *a, int dir) {
     if (dir == -1) return;
     a->targetFacing = dir;
@@ -323,6 +325,7 @@ void actor_put(Actor *a, int x, int y, int room) {
     if (a->visible && g.room != room && g.vars[VAR_TALK_ACTOR] == actor_num(a)) stop_talk();
     a->x = x; a->y = y; a->room = room;
     a->needRedraw = 1;
+    if (actor_num(a) == g.vars[VAR_EGO]) g.ego_positioned = 1;
     if (a->visible) {
         if (in_room(a)) {
             if (a->moving) { stop_moving(a); start_anim(a, a->standFrame); }

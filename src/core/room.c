@@ -208,5 +208,6 @@ void start_scene(int room) {
     for (i = 1; i < NUM_ACTORS; i++)
         if (g.actors[i].room == room) actor_show(&g.actors[i]);
 
+    g.ego_positioned = 0;
     run_entry_script();
 }

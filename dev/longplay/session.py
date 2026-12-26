@@ -53,6 +53,7 @@ start()
 try: os.unlink(SOCK)
 except FileNotFoundError: pass
 srv = socket.socket(socket.AF_UNIX); srv.bind(SOCK); srv.listen(1)
+print(''.join(l for l in out.getvalue().splitlines(True) if 'REPLAY' in l or 'Error' in l or 'Stuck' in l or '  File' in l), end='')
 print('session ready:', p.s.summary(), flush=True)
 while True:
     c, _ = srv.accept()

@@ -155,6 +155,14 @@ void scumm_dump_state(void) {
             LOG("  actor %d: costume %d at %d,%d elev %d box %d scale %d ignoreBoxes %d moving %d dest %d,%d speed %d,%d",
                 i, a->costume, a->x, a->y, a->elevation, a->cur_box, a->scalex, a->ignoreBoxes, a->moving,
                 a->walkdest_x, a->walkdest_y, a->speedx, a->speedy);
+        if (a->room == g.room && a->visible) {
+            int l;
+            LOG("    facing %d frame %d stopped %x", a->facing, a->frame, a->cost.stopped);
+            for (l = 0; l < 16; l++)
+                if (a->cost.curpos[l] != 0xFFFF || a->cost.frame[l] != 0xFFFF)
+                    LOG("    limb %d: pos %x start %x end %x frame %x", l, a->cost.curpos[l],
+                        a->cost.start[l], a->cost.end[l], a->cost.frame[l]);
+        }
     }
     for (i = 0; i < NUM_SCRIPT_SLOT; i++) {
         ScriptSlot *s = &g.slot[i];

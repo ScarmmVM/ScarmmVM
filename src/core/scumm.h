@@ -165,6 +165,7 @@ typedef struct {
     NestedScript nest[NUM_NEST];
     int num_nested;
     int cur;                             /* current slot, 0xFF = none */
+    u8  ego_positioned;                  /* an entry script put the ego somewhere (loadRoomWithEgo) */
     const u8 *code;                      /* base of the current script's code */
     const u8 *pc;
     u8  opcode;
@@ -306,6 +307,7 @@ void actor_show(Actor *a);
 void actor_hide(Actor *a);
 void actor_animate(Actor *a, int anim);
 void actor_start_walk(Actor *a, int x, int y, int dir);
+void actor_set_direction(Actor *a, int dir);
 void actor_turn_to(Actor *a, int dir);
 void actor_set_costume(Actor *a, int c);
 void actors_walk(void);
