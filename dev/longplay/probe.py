@@ -34,7 +34,7 @@ class State:
         (s.room, s.camera_x, s.screen_top, s.screen_height, s.room_width, s.room_height,
          s.mouse_x, s.mouse_y, s.buttons, s.userput, s.cursor_state, s.cutscene_sp,
          s.sentence_num, s.talk_delay, s.have_msg, s.talk_actor, flo, fhi,
-         nverbs, nobjs, ninv, _) = struct.unpack_from('<22h', b, 16)
+         nverbs, nobjs, ninv, s.under_mouse) = struct.unpack_from('<22h', b, 16)
         s.frame = (flo & 0xFFFF) | (fhi << 16)
         s.vars = struct.unpack_from('<400h', b, OFF_VARS)
         s.msg = cstr(b[OFF_MSG:OFF_MSG + 256])
@@ -52,7 +52,7 @@ class State:
         s.objs = []
         for i in range(nobjs):
             o = OFF_OBJ + i * 56
-            f = struct.unpack_from('<H6h4BI', b, o)
+            f = struct.unpack_from('<H6h4B2xI', b, o)      # u32 cls is aligned: 2 bytes of padding
             s.objs.append(Obj(*f, cstr(b[o + 24:o + 56])))
         s.inv = list(struct.unpack_from(f'<{ninv}H', b, OFF_INV))
         s.whole = struct.unpack_from('<I', b, OFF_SEQ2)[0] == s.seq

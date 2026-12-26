@@ -326,6 +326,7 @@ static void op_setOwnerOf(void) {
     int obj = vw(P1), owner = vb(P2);
     if (owner == 0) {
         int i;
+        stop_object_script(obj);             /* ScummVM clearOwnerOf: its code may be running from the inventory copy */
         for (i = 0; i < NUM_INVENTORY; i++)
             if (g.inventory[i] == obj) {
                 g.inventory[i] = 0;

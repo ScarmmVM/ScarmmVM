@@ -181,6 +181,7 @@ void plat_poll(PlatInput *in) {
                 continue;
             }
             if (!strncmp(line, "dump", 4)) { scumm_dump_state(); continue; }
+            if (sscanf(line, "trace %d", &n) == 1) { g.trace = n; continue; }
             if (sscanf(line, "save %d", &n) == 1) { fprintf(stderr, "control: save %d %s\n", n, save_game(n) ? "ok" : "FAILED"); continue; }
             if (sscanf(line, "load %d", &n) == 1) { fprintf(stderr, "control: load %d %s\n", n, load_game(n) ? "ok" : "FAILED"); continue; }
             if (sscanf(line, "f %d %d %d %d", &x, &y, &b, &k) == 4) { mouse_x = x; mouse_y = y; buttons = b; in->key = k; break; }

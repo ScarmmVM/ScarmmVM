@@ -152,8 +152,9 @@ void scumm_dump_state(void) {
         if (i == g.vars[VAR_EGO] && !(a->room == g.room && a->visible))
             LOG("  ego actor %d: room %d visible %d at %d,%d costume %d", i, a->room, a->visible, a->x, a->y, a->costume);
         if (a->room == g.room && a->visible)
-            LOG("  actor %d: costume %d at %d,%d elev %d box %d scale %d ignoreBoxes %d",
-                i, a->costume, a->x, a->y, a->elevation, a->cur_box, a->scalex, a->ignoreBoxes);
+            LOG("  actor %d: costume %d at %d,%d elev %d box %d scale %d ignoreBoxes %d moving %d dest %d,%d speed %d,%d",
+                i, a->costume, a->x, a->y, a->elevation, a->cur_box, a->scalex, a->ignoreBoxes, a->moving,
+                a->walkdest_x, a->walkdest_y, a->speedx, a->speedy);
     }
     for (i = 0; i < NUM_SCRIPT_SLOT; i++) {
         ScriptSlot *s = &g.slot[i];
@@ -161,8 +162,12 @@ void scumm_dump_state(void) {
         LOG("  slot %d: script %d where %d status %x offs %x delay %d freeze %d cutscene %d",
             i, s->number, s->where, s->status, (int)s->offs, (int)s->delay, s->freezeCount, s->cutsceneOverride);
     }
-    for (i = 0; i < box_num(); i++)
-        LOG("  box %d flags %x", i, box_get_flags(i));
+    for (i = 0; i < box_num(); i++) {
+        char row[200]; int j, n = 0;
+        for (j = 0; j < box_num() && n < 190; j++) n += fmt(row + n, 200 - n, "%d ", box_next(i, j));
+        row[n] = 0;
+        LOG("  box %d flags %x next: %s", i, box_get_flags(i), row);
+    }
     for (i = 1; i < NUM_LOCAL_OBJECTS; i++)
         if (g.objs[i].id)
             LOG("  obj %d at %d,%d size %d,%d state %d owner %d class %x", g.objs[i].id, g.objs[i].x, g.objs[i].y,

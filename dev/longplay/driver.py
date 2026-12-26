@@ -10,12 +10,20 @@ STD_VERBS = {1: 'Open', 2: 'Close', 6: 'Push', 7: 'Pull', 10: 'Walk to', 11: 'Pi
              13: 'Talk to', 3: 'Give', 8: 'Use', 9: 'Look at', 4: 'Turn on', 5: 'Turn off'}
 INV_SLOTS = range(101, 107)
 VERB_NAMES = {v.lower() for v in STD_VERBS.values()}
+# walking onto these would leave the room
+EXIT_WORDS = ('door', 'path', 'archway', 'jungle', 'cave', 'exit', 'street', 'trail', 'hole', 'dock',
+              'stairs', 'ladder', 'hatch', 'village', 'beach', 'doorway', 'alley', 'tunnel', 'passage',
+              'clearing', 'forest', 'outside', 'town', 'rowboat', 'boat', 'monkey head')
 ARROW_UP, ARROW_DOWN = 107, 108
 DLG_UP, DLG_DOWN = 109, 110            # dialogue list scroll arrows
 
 
 class Stuck(Exception):
     pass
+
+
+class Alarm(Exception):
+    """Raised from a wait when Player.alarm() says something needs doing now."""
 
 
 def clean(name):
@@ -29,6 +37,8 @@ class Player:
         self.log = log
         self.s = backend.frame()
         self.heard = ''
+        self.alarm = None             # alarm(state) -> True interrupts waits (raises Alarm)
+        self.hurry = False            # in a hurry: quick moves, no pauses
         self.anchor = None          # idle drift: where the pointer was left
         self.drift = None           # (from, to, frames left, total) of the current drift
         self.still = 0              # frames to stay perfectly still
@@ -47,6 +57,8 @@ class Player:
     def idle_tick(self):
         """A frame of waiting: a resting hand is not perfectly still. Mostly the pointer stays
         put; now and then it creeps a pixel or two from where it was left, and back."""
+        if self.alarm and self.alarm(self.s):
+            raise Alarm()
         if self.anchor is None:
             self.anchor = (self.b.x, self.b.y)
         if self.drift:
@@ -94,13 +106,17 @@ class Player:
                 raise Stuck(f'timeout waiting for {what}: {self.s.summary()}')
         return self.s
 
+    MAP_ROOMS = {85, 2, 3, 4, 5, 6}         # overhead maps: place labels are messages
+
     def ready(self, s):
         e = s.ego
+        if s.room in self.MAP_ROOMS:
+            return s.userput > 0 and s.cursor_state > 0 and s.cutscene_sp == 0 and not e.moving
         return (s.userput > 0 and s.cursor_state > 0 and s.cutscene_sp == 0 and s.sentence_num == 0
                 and not e.moving and not (s.have_msg and s.talk_actor in (s.vars[1], 255)
                                           and not (s.talk_actor == 255 and not s.msg.strip())))
 
-    def wait_ready(self, timeout=300, settle=3):
+    def wait_ready(self, timeout=300, settle=6):
         """Wait until the player has control, nothing is said and Guybrush stands still,
         for `settle` frames in a row."""
         n = 0
@@ -120,12 +136,14 @@ class Player:
         if d < 1:
             return
         T = (0.30 + 0.16 * math.log2(1 + d / 10)) * self.rng.uniform(0.85, 1.2)
+        if self.hurry:
+            T *= 0.45
         # curved path: quadratic Bezier with the control point off to one side
         mx, my = (x0 + x) / 2, (y0 + y) / 2
         nx, ny = -(y - y0) / d, (x - x0) / d
         bend = self.rng.uniform(-0.18, 0.18) * d
         cx, cy = mx + nx * bend, my + ny * bend
-        overshoot = d > 80 and self.rng.random() < 0.3
+        overshoot = d > 80 and self.rng.random() < 0.3 and not self.hurry
         ox, oy = (x + (x - x0) / d * self.rng.uniform(2, 5), y + (y - y0) / d * self.rng.uniform(1, 3)) if overshoot else (x, y)
 
         def path(u):
@@ -143,7 +161,8 @@ class Player:
         self.b.click(button, self.rng.uniform(0.07, 0.14))
 
     def pause(self, lo=0.2, hi=0.7):
-        self.wait(self.rng.uniform(lo, hi))
+        if not self.hurry:
+            self.wait(self.rng.uniform(lo, hi))
 
     def key(self, code):
         self.b.key(code)
@@ -187,9 +206,9 @@ class Player:
         if isinstance(spec, str) and spec.startswith('inv:'):
             want = spec[4:].lower()
             for v in s.verbs:
-                if v.id in INV_SLOTS and want in clean(v.name).lower() and v.x2 > v.x:
-                    return [((v.x + v.x2) / 2 if v.x2 - v.x < 40 else v.x + 12, (v.y + v.y2) / 2)], clean(v.name)
-            return [], spec[4:]
+                if v.id in INV_SLOTS and self.inv_match(want, v.name) and v.x2 > v.x:
+                    return [((v.x + v.x2) / 2 if v.x2 - v.x < 40 else v.x + 12, (v.y + v.y2) / 2)], clean(v.name).split('|')[0]
+            return [], spec[4:].split('|')[0]
         if isinstance(spec, str) and spec.startswith('actor:') or isinstance(spec, tuple):
             a = self.find_actor(spec[6:] if isinstance(spec, str) else spec)
             if not a:
@@ -200,10 +219,14 @@ class Player:
         if not o:
             return [], str(spec)
         pts = []
-        for fy in (0.5, 0.3, 0.7, 0.15, 0.85):
-            for fx in (0.5, 0.3, 0.7, 0.15, 0.85):
-                pts.append(self.screen_of_room(o.x + o.w * fx, o.y + o.h * fy))
-        return pts, clean(o.name)
+        for fy in (0.5, 0.3, 0.7, 0.15, 0.85, 0.05, 0.95):
+            for fx in (0.5, 0.3, 0.7, 0.15, 0.85, 0.05, 0.95):
+                pts.append((o.x + o.w * fx, o.y + o.h * fy))
+        # points no other touchable object covers come first (the engine hits objects in order)
+        others = [q for q in s.objs if q.id != o.id and q.w and q.h and not q.cls & 0x800000]
+        covered = lambda x, y: any(q.x <= x < q.x + q.w and q.y <= y < q.y + q.h for q in others)
+        pts.sort(key=lambda pt: covered(*pt))
+        return [self.screen_of_room(x, y) for x, y in pts], clean(o.name)
 
     def on_screen(self, x, y):
         return 0 <= x < 320 and self.s.screen_top <= y < self.s.screen_top + self.s.screen_height
@@ -212,7 +235,7 @@ class Player:
     def hover(self, spec, want_in_sentence=True):
         """Put the pointer on a target so the sentence line names it; returns True if so."""
         inv = isinstance(spec, str) and spec.startswith('inv:')
-        if not inv:
+        if not inv and not self.hurry:
             self.wait_camera()
         for walks in range(8):                       # wide rooms: walk until it's on screen
             pts, name = self.target_points(spec)
@@ -229,8 +252,11 @@ class Player:
                 self.move_to(x + self.rng.uniform(-1.5, 1.5), y + self.rng.uniform(-1.5, 1.5))
                 for _ in range(3):
                     self.tick()
-                    if not want_in_sentence or name.lower() in self.s.sentence.lower():
+                    sent = self.s.sentence.lower().strip()
+                    if not want_in_sentence or name.lower() in sent:
                         return True
+                    if isinstance(spec, tuple) and sent and sent.split()[-1] not in ('to', 'at', 'up', 'on', 'off', 'use', 'give', 'open', 'close', 'push', 'pull', 'with'):
+                        return True          # an actor by number: its name may have changed
             # not found: maybe the camera moved; retry
         return False
 
@@ -263,15 +289,19 @@ class Player:
         if not self.s.sentence.strip().lower().startswith('walk to'):
             self.click_verb('Walk to')               # floor clicks only walk with Walk to
         top, bot = self.s.screen_top + 4, self.s.screen_top + self.s.screen_height - 4
-        for tx in ((312, 296, 280, 260) if x >= 320 else (8, 24, 40, 60)):
-            for dy in (0, 8, -8, 16, -16, 24, -24, 32, -32):
-                ty = max(top, min(bot, ey + dy))
+        for tx in (tuple(range(312, 150, -16)) if x >= 320 else tuple(range(8, 170, 16))):
+            ys = sorted(range(top, bot + 1, 8), key=lambda y: abs(y - ey))[:12]
+            for ty in ys:
                 self.move_to(tx, ty)
                 self.tick(); self.tick()
-                if self.s.sentence.strip().lower() == 'walk to':      # floor, no object
+                sent = self.s.sentence.strip().lower()
+                if sent.startswith('walk to') and not any(w in sent for w in EXIT_WORDS):   # floor or scenery
+                    ex, ey0, cam = self.s.ego.x, self.s.ego.y, self.s.camera_x
                     self.click()
                     self.wait_ready(timeout=60)
-                    return
+                    if (self.s.ego.x, self.s.ego.y) != (ex, ey0) or self.s.camera_x != cam:
+                        return                                    # got somewhere
+            ey = self.screen_of_room(self.s.ego.x, self.s.ego.y)[1]
         raise Stuck(f'no free floor towards {x:.0f},{y:.0f}')
 
     def walk_screen(self, x, y):
@@ -300,18 +330,26 @@ class Player:
         self.click()
         self.tick()
 
+    @staticmethod
+    def inv_match(want, name):
+        """'=mug' matches only an item called exactly 'mug'; otherwise a substring match."""
+        n = clean(name).lower()
+        if '|' in want:                       # any of several names (things that change name)
+            return any(Player.inv_match(w, name) for w in want.split('|'))
+        return n == want[1:] if want.startswith('=') else want in n
+
     def scroll_inventory_to(self, name):
-        for _ in range(12):
-            if any(v.id in INV_SLOTS and name.lower() in clean(v.name).lower() for v in self.s.verbs):
-                return
-            down = self.verb_rect(ARROW_DOWN)
-            up = self.verb_rect(ARROW_UP)
-            arrow = down or up
-            if not arrow:
-                break
-            self.move_to((arrow.x + arrow.x2) / 2, (arrow.y + arrow.y2) / 2)
-            self.click(); self.wait(0.3)
-        if not any(v.id in INV_SLOTS and name.lower() in clean(v.name).lower() for v in self.s.verbs):
+        have = lambda: any(v.id in INV_SLOTS and self.inv_match(name.lower(), v.name) for v in self.s.verbs)
+        for arrow_id in (ARROW_UP, ARROW_DOWN):
+            for _ in range(40):
+                if have():
+                    return
+                arrow = self.verb_rect(arrow_id)
+                if not arrow:
+                    break
+                self.move_to((arrow.x + arrow.x2) / 2 + self.rng.uniform(-2, 2), (arrow.y + arrow.y2) / 2 + self.rng.uniform(-3, 3))
+                self.click(); self.wait(0.3)
+        if not any(v.id in INV_SLOTS and self.inv_match(name.lower(), v.name) for v in self.s.verbs):
             raise Stuck(f'{name!r} not in the inventory: {[clean(v.name) for v in self.s.verbs if v.id in INV_SLOTS]}')
 
     def pick(self, spec, verb=None):
@@ -331,6 +369,7 @@ class Player:
     def do(self, verb, a, b=None, wait=True):
         """One sentence: verb, object and optionally a second object."""
         self.log(f'f{self.s.frame} r{self.s.room}: {verb} {a}' + (f' / {b}' if b is not None else ''))
+        self.ensure_visible(b if b is not None and not str(b).startswith('inv:') else a)
         self.ensure_visible(a)
         self.click_verb(verb)
         self.pick(a, verb)
@@ -413,7 +452,12 @@ class Player:
                     self.click()
                     self.tick()
                     # the choices go away while the line is said
-                    self.wait_until(lambda s: not self.dialogue_options() or s.have_msg, 5, 'choice taken')
+                    before = self.options_text()
+                    try:
+                        self.wait_until(lambda s: not self.dialogue_options() or s.have_msg
+                                        or self.options_text() != before, 5, 'choice taken')
+                    except Stuck:
+                        pass
                     return clean(v.name)
         return None
 

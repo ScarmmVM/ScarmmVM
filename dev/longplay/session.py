@@ -26,7 +26,11 @@ def start():
     global m, p, env
     try: m.close()
     except Exception: pass
-    importlib.reload(driver); importlib.reload(mac)
+    import probe; importlib.reload(probe); importlib.reload(driver); importlib.reload(mac)
+    rec = os.path.join(HERE, 'recordings')        # keep only the newest run (each is ~0.5 GB)
+    if os.path.isdir(rec):
+        for f in os.listdir(rec):
+            if f.endswith('.rec'): os.unlink(os.path.join(rec, f))
     m = mac.Mac(DATADIR, record=os.path.join(HERE, 'recordings'))
     p = driver.Player(m, log=log)
     import moves; importlib.reload(moves)
@@ -71,7 +75,8 @@ while True:
             except Exception:
                 log(traceback.format_exc(limit=3))
                 log('FAILED: not recorded; replaying to restore the state')
-                start()
+                keep = out.getvalue(); start()
+                out.seek(0); out.truncate(); out.write(keep)     # the error, not the replay log
         log('state:', p.s.summary())
     except Exception:
         log(traceback.format_exc(limit=3))

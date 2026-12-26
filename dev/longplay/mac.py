@@ -12,6 +12,8 @@ class Mac:
         if record: e['SCARM_RECORD'] = record
         if env: e.update(env)
         args = [ENGINE, datadir] + ([str(boot)] if boot else [])
+        log = os.path.join(HERE, 'mac.log')
+        if os.path.exists(log): os.replace(log, log + '.1')     # keep the previous run's log
         self.p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(os.path.join(HERE, 'mac.log'), 'w'), env=e)
         self.x, self.y, self.b = 160, 100, 0
         self.state = None
@@ -51,6 +53,8 @@ class Mac:
         """Engine state (scripts, objects, boxes) to mac.log."""
         import time
         self.p.stdin.write(b'dump\n'); self.p.stdin.flush(); time.sleep(0.2)
+    def trace(self, on):
+        self.p.stdin.write(f'trace {int(on)}\n'.encode()); self.p.stdin.flush()
     def save(self, n): self.p.stdin.write(f'save {n}\n'.encode()); self.p.stdin.flush()
     def load(self, n): self.p.stdin.write(f'load {n}\n'.encode()); self.p.stdin.flush()
     def close(self):

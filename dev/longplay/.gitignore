@@ -5,3 +5,4 @@ session.sock
 shot.png
 # game-specific walkthrough helpers contain game text: kept out of the repo
 moves.py
+mac.log.1

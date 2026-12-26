@@ -39,7 +39,7 @@ typedef struct {
     s16 room, camera_x, screen_top, screen_height, room_width, room_height;
     s16 mouse_x, mouse_y, buttons, userput, cursor_state, cutscene_sp;
     s16 sentence_num, talk_delay, have_msg, talk_actor, frame_lo, frame_hi;
-    s16 nverbs, nobjs, ninv, pad;
+    s16 nverbs, nobjs, ninv, under_mouse;   /* find_object() at the mouse (room area) */
     s16 vars[400];
     u8  msg[256];               /* the current or last message, converted */
     u8  sentence_line[80];      /* verb 100 (the sentence line), converted */

@@ -184,7 +184,8 @@ void text_convert_message(const u8 *src, u8 *dst, int size) {
             break;
         case 6: d += put_converted(d, get_obj_or_actor_name(read_var(v)), end - d + 16); break;
         case 7:                                     /* string resource: the number itself in v4/v5 (ScummVM convertStringMessage reads a variable only in v3 and v6+) */
-            if (v >= 0 && v < NUM_STRINGS) d += put_converted(d, g.strings[v], end - d + 16); break;
+            if (v >= 0 && v < NUM_STRINGS) d += put_converted(d, g.strings[v], end - d + 16);
+            break;
         default:                                    /* 9 anim, 10 sound, 12 colour, 13, 14 charset: keep */
             *d++ = 0xFF; *d++ = c; *d++ = v; *d++ = v >> 8;
         }

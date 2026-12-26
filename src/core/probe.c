@@ -42,6 +42,7 @@ void probe_update(void) {
     probe.have_msg = g.vars[VAR_HAVE_MSG];
     m = text_current_msg(&ta);
     probe.talk_actor = ta;
+    probe.under_mouse = g.vars[VAR_VIRT_MOUSE_X] >= 0 ? find_object(g.vars[VAR_VIRT_MOUSE_X], g.vars[VAR_VIRT_MOUSE_Y]) : 0;
     probe.frame_lo = g.frame & 0xFFFF; probe.frame_hi = g.frame >> 16;
     memcpy(probe.vars, g.vars, sizeof probe.vars);
     for (i = 0; m[i] && i < 255; i++) probe.msg[i] = m[i];

@@ -410,21 +410,33 @@ static int walk_step(Actor *a) {
     return 1;
 }
 
+/* (num << 16) / den without overflow (num, den >= 0, den > 0), negated if neg. Saturates. */
+static s32 ratio16(s32 num, s32 den, int neg) {
+    s32 q = num / den, r = num % den, v;
+    if (q > 0x7FFF) v = 0x7FFFFFFF;
+    else v = (q << 16) + (s32)(((u32)r << 16) / (u32)den);
+    return neg ? -v : v;
+}
+
 static int calc_movement(Actor *a, int nx, int ny) {
     int diffX, diffY;
     s32 dxf, dyf;
     if (a->x == nx && a->y == ny) return 0;
     diffX = nx - a->x;
     diffY = ny - a->y;
+    /* ScummVM calcMovementFactor: deltaY = +-speedy << 16, deltaX = deltaY * diffX / diffY,
+     * and if that is faster than speedx the other way round. (speed << 16) * diff overflows
+     * 32 bits for long legs or big steps (scripts use stepDist 255), so the products are
+     * formed as quotient and remainder instead. */
     dyf = a->speedy << 16;
     if (diffY < 0) dyf = -dyf;
-    dxf = dyf * diffX;
-    if (diffY != 0) dxf /= diffY; else dyf = 0;
-    if ((u32)iabs(dxf / 0x10000) > a->speedx) {
+    if (diffY != 0) dxf = ratio16(a->speedy * iabs(diffX), iabs(diffY), (diffX < 0) != 0);
+    else { dxf = 0x7FFFFFFF; dyf = 0; }
+    if ((u32)iabs(dxf / 0x10000) > a->speedx || diffY == 0) {
         dxf = a->speedx << 16;
         if (diffX < 0) dxf = -dxf;
-        dyf = dxf * diffY;
-        if (diffX != 0) dyf /= diffX; else dxf = 0;
+        if (diffX != 0) dyf = ratio16(a->speedx * iabs(diffY), iabs(diffX), (diffY < 0) != 0);
+        else { dyf = 0; dxf = 0; }
     }
     a->walk_xfrac = a->walk_yfrac = 0;
     a->walk_cur_x = a->x; a->walk_cur_y = a->y;
