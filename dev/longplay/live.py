@@ -60,6 +60,10 @@ if '--boot' in args:
 p = driver.Player(a, log=log)
 if '--boot' not in args:
     load_state()
+else:                                          # out of the way for the intro: bottom right
+    time.sleep(1.0)
+    p.move_to(306 + p.rng.uniform(-3, 3), 188 + p.rng.uniform(-3, 3))
+    p.moved()
 import moves
 env = {'p': p, 'driver': driver, 'moves': moves, **{k: getattr(moves, k) for k in dir(moves) if not k.startswith('_')}}
 

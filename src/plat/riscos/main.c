@@ -295,10 +295,59 @@ static void stat_render(void) {
     stat_dirty = 0;
 }
 
+/* ------------------------------------------------------------------ the game's cursor
+ * ScummVM v5 setBuiltinCursor: MI1's cursor is a 16 x 16 crosshair (hotspot 8, 7) whose colour
+ * steps through palette 15, 15, 7, 8 (white, white, light grey, dark grey), moving on every
+ * second frame, and shows only while the game's cursor state is on (not in cutscenes). Here it
+ * is pointer shape 2 (shape 1 stays the desktop's arrow), stretched down by the screen's line
+ * scaling up to the 32 rows RISC OS allows; its colour is pointer colour 1. */
+static const u16 crosshair[16] = {
+    0x0080, 0x0080, 0x0080, 0x0080, 0x0080, 0x0080, 0x0000, 0x7e3f,
+    0x0000, 0x0080, 0x0080, 0x0080, 0x0080, 0x0080, 0x0080, 0x0000 };
+static u8 cursor_shape[4 * 64];
+static int cursor_shown = -1, cursor_colour = -1, cursor_frames;
+
+static void define_cursor(void) {
+    int rows = vga ? game_lines * 16 / 200 : 16, y, j;
+    if (rows > 32) rows = 32;                         /* RISC OS 3.10's limit for a pointer shape */
+    u8 blk[10];
+    memset(cursor_shape, 0, sizeof cursor_shape);
+    for (y = 0; y < rows; y++) {
+        u16 bits = crosshair[y * 16 / rows];
+        for (j = 0; j < 16; j++)                      /* bit j is column 15 - j */
+            if (bits & (1 << j)) {
+                int x = 15 - j;
+                cursor_shape[y * 4 + x / 4] |= 1 << (2 * (x & 3));      /* colour 1 */
+            }
+    }
+    blk[0] = 0; blk[1] = 2; blk[2] = 4; blk[3] = (u8)rows;   /* OS_Word 21,0: define pointer shape 2 */
+    blk[4] = 8; blk[5] = (u8)(7 * rows / 16);
+    blk[6] = (u8)(int)cursor_shape; blk[7] = (u8)((int)cursor_shape >> 8);
+    blk[8] = (u8)((int)cursor_shape >> 16); blk[9] = (u8)((int)cursor_shape >> 24);
+    { int q[6] = { 21, (int)blk }; swix(0x07, q); }
+    cursor_shown = -1; cursor_colour = -1;
+}
+
+static void update_cursor(void) {
+    static const u8 grey[4] = { 255, 255, 170, 85 };   /* EGA 15, 15, 7, 8 */
+    int show = g.cursor_state > 0, c;
+    if (show != cursor_shown) {
+        os_byte(106, show ? 2 : 0, 0);
+        cursor_shown = show;
+    }
+    c = grey[(cursor_frames++ >> 1) & 3];
+    if (c != cursor_colour) {
+        u8 seq[6] = { 19, 1, 25, (u8)c, (u8)c, (u8)c };
+        os_writen(seq, 6);
+        cursor_colour = c;
+    }
+}
+
 void plat_present(const u8 *fb, const u8 *regs) {
     int i;
     unsigned *d;
     const unsigned *s;
+    update_cursor();
     if (!regs_valid || memcmp(regs, cur_regs, 48)) {
         for (i = 0; i < 16; i++) {
             u8 seq[6] = { 19, (u8)i, 16, regs[i * 3], regs[i * 3 + 1], regs[i * 3 + 2] };
@@ -446,6 +495,7 @@ static void restore_screen(void) {
     os_byte(221, old_fx221, 0);
     os_byte(229, 0, 0);
     os_writen(m, sizeof m);
+    os_byte(106, 1, 0);                    /* the desktop's arrow pointer again */
 }
 
 void plat_fatal(const char *s) {
@@ -499,7 +549,7 @@ int main(void) {
         probe_on = sysvar_set("ScarmmVM$Probe");
     }
     memset(screen, 0, 320 * screen_rows);
-    os_byte(106, 1, 0);                   /* show the mouse pointer */
+    define_cursor();                      /* the game's crosshair, shown when the game wants it */
 
     scumm_main();
 
