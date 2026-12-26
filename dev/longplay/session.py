@@ -37,8 +37,10 @@ def start():
     env = {'p': p, 'driver': driver, 'moves': moves, **{k: getattr(moves, k) for k in dir(moves) if not k.startswith('_')}}
     env['p'] = p
     if os.path.exists(STEPS):
+        timing = open(os.path.join(os.path.dirname(STEPS), 'timing.txt'), 'w')
         for n, line in enumerate(open(STEPS), 1):
             if line.strip() and not line.startswith('#'):
+                timing.write(f'{n}\t{p.s.frame}\t{p.s.room}\t{line.strip()}\n'); timing.flush()
                 try:
                     exec(line, env)
                 except Exception:

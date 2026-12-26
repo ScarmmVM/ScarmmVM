@@ -119,6 +119,7 @@ void scumm_dump_state(void) {
     int i;
     LOG("frame %d room %d camera %d have_msg %d talk_delay %d cutscene_sp %d sentence_num %d",
         g.frame, g.room, g.camera_x, g.vars[VAR_HAVE_MSG], g.talk_delay, g.cutscene_sp, g.sentence_num);
+    LOG("  game clock %u ms", (unsigned)plat_millis());
     {
         int k = verb_slot(100, 0), j;
         char raw[200], conv[200];
