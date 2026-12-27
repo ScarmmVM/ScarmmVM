@@ -8,6 +8,9 @@ of *The Secret of Monkey Island*, at the game's full 10 frames per second, with 
 
 *The first run on real hardware: an A3020 on an LCD monitor ([watch on YouTube](https://www.youtube.com/watch?v=GjBecCQ_YKo)).*
 
+**The whole game, start to finish:** a 3¾-hour [longplay on YouTube](https://youtu.be/vPJxcidBSYE),
+recorded in Arculator as an A3020 on a VGA monitor, from RISC OS booting to the end credits.
+
 This repository contains **only the engine**. It contains no game data. To play, you need
 your own copy of the game, converted with an import tool:
 
