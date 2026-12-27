@@ -470,13 +470,16 @@ class Player:
         """Pick the dialogue line that contains one of `texts` (case-insensitive), scrolling
         the list if it's longer than the screen."""
         self.wait_options(timeout)
-        for direction in (None, DLG_UP, DLG_DOWN):
-            for _ in range(30 if direction else 1):
-                if direction and not self.dlg_scroll(direction):
-                    break
-                r = self._say_visible(texts)
-                if r:
-                    return r
+        for attempt in range(3):          # a read can catch the list half-redrawn: look again
+            if attempt:
+                self.wait(1.0)
+            for direction in (None, DLG_UP, DLG_DOWN):
+                for _ in range(30 if direction else 1):
+                    if direction and not self.dlg_scroll(direction):
+                        break
+                    r = self._say_visible(texts)
+                    if r:
+                        return r
         raise Stuck(f'none of {texts} in {self.options_text()}')
 
     def _say_visible(self, texts):
