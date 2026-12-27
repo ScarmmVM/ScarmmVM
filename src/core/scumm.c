@@ -1,6 +1,7 @@
 /* Engine start-up and main loop (ScummVM ScummEngine::go / scummLoop, v4 order). */
 #include "scumm.h"
 #include "probe.h"
+#include "watch.h"
 #include "box.h"
 
 #define VAR_V5_TALK_STRING_Y 54
@@ -99,6 +100,7 @@ static void scumm_loop(int delta) {
     prof_t = plat_millis();
     if (g.do_effect) { g.do_effect = 0; fx_fade_in(g.new_effect); }
     probe_update();
+    if (watch_hook) watch_hook(&watch_desc);    /* an emulator takes the state from outside */
     scumm_present(g.fb);
     PROF(PROF_PRESENT);
     g.camera_last_x = g.camera_x;

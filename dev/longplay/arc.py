@@ -1,7 +1,10 @@
 """Real-time backend: drives ScarmmVM running in the patched Arculator.
 
-The RISC OS build fills the probe block every frame when ScarmmVM$Probe is set; the
-control socket's peek command reads it from emulated memory. The pointer is moved with
+The game's state comes from the watch (watch.py: with ScarmmVM$Watch set, the patched
+Arculator snapshots it once a frame at no cost to the emulated machine), or else from the
+probe block (ScarmmVM$Probe: the game fills it each frame, which costs the A3020 time),
+read with the control socket's peek command. SCARM_SOURCE=watch|probe|auto (auto: the
+watch when the game provides it). The pointer is moved with
 relative mouse motion (as a real mouse would), closed-loop on the game's own idea of
 where it is.
 
@@ -9,6 +12,7 @@ where it is.
 """
 import os, socket, subprocess, time
 from probe import State, SIZE
+import watch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOCK = os.environ.get('ARCULATOR_SOCK') or os.path.join(HERE, '..', '..', '..', 'emu', 'arculator', 'arculator.sock')
@@ -18,16 +22,20 @@ ELF = os.path.join(HERE, '..', '..', 'build', 'scarmmvm.elf')
 PX_PER_MICKEY = (1.5, 0.625)
 BUTTONS = {1: 'select', 2: 'adjust', 4: 'menu'}
 # ScummVM key codes the driver uses -> Arculator key names
+COMPARE = os.environ.get('SCARM_COMPARE')    # file: log where the watch and the probe differ
 KEYS = {27: 'Escape', 13: 'Return', 8: 'Backspace', 32: 'Space',
         **{315 + i: f'F{i + 1}' for i in range(10)}}
 
-def probe_address():
+def symbol(name):
     nm = subprocess.run(['nm', ELF], capture_output=True, text=True).stdout   # macOS nm reads ELF
     for line in nm.splitlines():
         parts = line.split()
-        if len(parts) == 3 and parts[2] == 'probe':
+        if len(parts) == 3 and parts[2] == name:
             return int(parts[0], 16)
-    raise RuntimeError('probe symbol not found in ' + ELF)
+    raise RuntimeError(f'{name} symbol not found in ' + ELF)
+
+def probe_address():
+    return symbol('probe')
 
 class Arc:
     realtime = True
@@ -42,6 +50,9 @@ class Arc:
         self.rem = [0.0, 0.0]                    # fractions of a mickey not yet sent
         self.last_seq = None
         self.moved_at = 0.0                      # when motion was last sent
+        self.source = os.environ.get('SCARM_SOURCE', 'auto')
+        self.watch_addr = symbol('watch_desc')
+        self.w = None
 
     # ------------------------------------------------------------ socket
     def cmd(self, line):
@@ -52,7 +63,47 @@ class Arc:
         return r[3:] if r.startswith('ok ') else ''
 
     def read(self):
-        """The probe as it is now (None while the game isn't running with the probe on)."""
+        """The game's state as it is now (None while the game isn't running with either on)."""
+        if self.source in ('watch', 'auto'):
+            s = self.read_watch()
+            if s or self.source == 'watch':
+                return s
+        return self.read_probe()
+
+    def read_watch(self):
+        try:
+            if self.w is None:
+                seq, _ = watch.Watch.peek_seq(self)
+                if not seq:
+                    return None
+                self.w = watch.Watch(self, self.watch_addr)
+            return self.w.read()
+        except RuntimeError:
+            self.w = None
+            return None
+
+    def compare(self, s):
+        """Check the watch against the probe of the same frame (both on: SCARM_COMPARE=file)."""
+        p = self.read_probe()
+        if not p or p.frame != s.frame:
+            return
+        diffs = []
+        for k in ('room', 'camera_x', 'screen_top', 'screen_height', 'room_width', 'room_height',
+                  'mouse_x', 'mouse_y', 'buttons', 'userput', 'cursor_state', 'cutscene_sp',
+                  'sentence_num', 'talk_delay', 'have_msg', 'talk_actor', 'under_mouse',
+                  'vars', 'msg', 'sentence', 'inv'):
+            if getattr(p, k) != getattr(s, k):
+                diffs.append(f'{k}: probe {getattr(p, k)!r:.120} watch {getattr(s, k)!r:.120}')
+        for name, a, b in (('actor', p.actors, s.actors), ('verb', p.verbs, s.verbs), ('obj', p.objs, s.objs)):
+            if len(a) != len(b):
+                diffs.append(f'{name} count: probe {len(a)} watch {len(b)}')
+            for x, y in zip(a, b):
+                if vars(x) != vars(y):
+                    diffs.append(f'{name}: probe {x!r} watch {y!r}')
+        with open(COMPARE, 'a') as f:
+            f.write(f'f{s.frame} r{s.room} ' + ('ok' if not diffs else 'DIFF\n  ' + '\n  '.join(diffs)) + '\n')
+
+    def read_probe(self):
         try:
             b = bytes.fromhex(self.cmd(f'peek {self.addr:x} {SIZE}'))
         except RuntimeError:
@@ -72,6 +123,8 @@ class Arc:
             if s and s.seq != self.last_seq:
                 self.last_seq = s.seq
                 self.state = s
+                if COMPARE and self.w:
+                    self.compare(s)
                 self._correct()
                 return s
             if time.monotonic() > end:

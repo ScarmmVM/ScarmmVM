@@ -22,6 +22,9 @@
  *                          video at 30 fps clocked by the emulated sound (so the two stay in
  *                          step), encoded by ffmpeg; the sound is muxed in at the stop
  *   record stop | record status
+ *   watch                  the game's last watch snapshot (src/core/watch.h): "ok <seq> <hex>",
+ *                          every region in descriptor order, copied at the frame's SWI;
+ *                          "ok 0" before the first one
  *   peek <addr> <len>      read emulated memory at a logical address (hex in, hex out:
  *                          "ok <hex>"); read twice until two copies agree, so a block the
  *                          ARM is half-way through writing isn't returned
@@ -223,6 +226,54 @@ static const char *peek(const char *args)
 	return NULL;
 }
 
+/* ------------------------------------------------------------------ watch
+ * The game calls SWI ArcEm+0x30 once a frame with R0 = its watch descriptor; arm.c (patched)
+ * calls arcctl_watch() on the emulation thread, so the copy is one instant of the machine. */
+static pthread_mutex_t watch_mutex = PTHREAD_MUTEX_INITIALIZER;
+static uint8_t watch_buf[262144];
+static uint32_t watch_len, watch_seq;
+
+static int rd32(uint32_t a, uint32_t *v)
+{
+	uint8_t b[4];
+	if (peek_once(a, 4, b)) return -1;
+	*v = b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24;
+	return 0;
+}
+
+void arcctl_watch(uint32_t desc)
+{
+	uint32_t n, regions, i, len = 0, addr, size;
+	static uint8_t tmp[sizeof watch_buf];
+	if (rd32(desc + 8, &n) || rd32(desc + 16, &regions) || n > 256) return;
+	for (i = 0; i < n; i++)
+	{
+		if (rd32(regions + 12 * i + 4, &addr) || rd32(regions + 12 * i + 8, &size)) return;
+		if (len + size > sizeof tmp || peek_once(addr, size, tmp + len)) return;
+		len += size;
+	}
+	pthread_mutex_lock(&watch_mutex);
+	memcpy(watch_buf, tmp, len);
+	watch_len = len;
+	watch_seq++;
+	pthread_mutex_unlock(&watch_mutex);
+}
+
+static const char *watch(void)
+{
+	static char out[16 + 2 * sizeof watch_buf];
+	static const char *d = "0123456789abcdef";
+	uint32_t i;
+	char *o;
+	pthread_mutex_lock(&watch_mutex);
+	o = out + sprintf(out, "%u ", watch_seq);
+	for (i = 0; i < watch_len; i++) { *o++ = d[watch_buf[i] >> 4]; *o++ = d[watch_buf[i] & 15]; }
+	*o = 0;
+	pthread_mutex_unlock(&watch_mutex);
+	reply_data = out;
+	return NULL;
+}
+
 /* Wait for the emulated keyboard controller to consume queued mouse motion. */
 static void drain_mouse(void)
 {
@@ -412,6 +463,8 @@ static const char *do_command(char *line)
 		arcctl_add_mickeys(dx, dy);
 		return NULL;
 	}
+	if (!strcmp(cmd, "watch"))
+		return watch();
 	if (!strcmp(cmd, "peek"))
 		return peek(rest);
 	if (!strcmp(cmd, "record"))

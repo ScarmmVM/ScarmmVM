@@ -29,8 +29,11 @@ static const u8 *font;                          /* charset data + 17 (v4) */
 static int font_bpp, font_height;
 static int text_color;
 
-static u8 msg[512];                             /* converted message */
-static int msg_pos, keep_text, have_msg, talking_actor = 0xFF, charset_color;
+u8 text_watch_msg[512];                          /* converted message (read by watch.c's readers) */
+int text_watch_actor = 0xFF;                     /* the actor talking */
+#define msg text_watch_msg
+#define talking_actor text_watch_actor
+static int msg_pos, keep_text, have_msg, charset_color;
 static int next_left, next_top, start_left;
 static int use_talk_anims;
 

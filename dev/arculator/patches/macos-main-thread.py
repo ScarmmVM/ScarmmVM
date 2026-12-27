@@ -415,4 +415,21 @@ void sound_givebufferdd''', '''	{
 void sound_givebufferdd''', 'sound: recording tap')
     save('sound_sdl2.c', a)
 
+# ---------------------------------------------------------------- arm.c
+# The ScarmmVM watch (src/core/watch.h): SWI ArcEm chunk + 0x30 with R0 = the game's watch
+# descriptor. Handled here, like HostFS: arcctl copies the listed memory regions at this
+# instant and the SWI returns at once with V clear, so the emulated ARM spends no time on it.
+m = load('arm.c')
+if 'arcctl_watch' not in m:
+    m = sub1(m, '''	if ((opcode & 0xdffff) == ARCEM_SWI_HOSTFS)
+	{''', '''	if ((opcode & 0xdffff) == ARCEM_SWI_CHUNK + 0x30)
+	{
+		extern void arcctl_watch(uint32_t desc);
+		arcctl_watch(armregs[0]);
+		armregs[15] &= ~VFLAG;
+	}
+	else if ((opcode & 0xdffff) == ARCEM_SWI_HOSTFS)
+	{''', 'arm: watch SWI')
+    save('arm.c', m)
+
 print('patched')

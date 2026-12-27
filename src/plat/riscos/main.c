@@ -12,6 +12,7 @@
  */
 #include "swi.h"
 #include "../../core/scumm.h"
+#include "../../core/watch.h"
 
 #define OS_Find               0x0D
 #define OS_GBPB               0x0C
@@ -307,6 +308,14 @@ static const u16 crosshair[16] = {
 static u8 cursor_shape[4 * 64];
 static int cursor_shown = -1, cursor_colour = -1, cursor_frames;
 
+/* The watch (src/core/watch.h): SWI ArcEm chunk + 0x30, which only a patched Arculator knows
+ * (it snapshots the regions in watch_desc). Anywhere else it fails: then stop calling it. */
+#define SWI_ARCCTL_WATCH 0x56af0
+static void watch_swi(const WatchDesc *d) {
+    int r[6] = { (int)d };
+    if (swix(SWI_ARCCTL_WATCH, r)) watch_hook = 0;
+}
+
 static void define_cursor(void) {
     int rows = vga ? game_lines * 16 / 200 : 16, y, j;
     if (rows > 32) rows = 32;                         /* RISC OS 3.10's limit for a pointer shape */
@@ -544,9 +553,11 @@ int main(void) {
     screen = read_screen_base();
     show_stats = sysvar_set("ScarmmVM$Stats");
     scumm_trace_input = sysvar_set("ScarmmVM$Dump");    /* with the dump: log clicks and walks too */
-    {   /* dev/longplay drives the game from outside the emulator and reads this block */
+    {   /* dev/longplay drives the game from outside the emulator: the probe block (costs the
+           A3020 time each frame) or the watch (a patched Arculator takes the state itself) */
         extern int probe_on;
         probe_on = sysvar_set("ScarmmVM$Probe");
+        if (sysvar_set("ScarmmVM$Watch")) watch_hook = watch_swi;
     }
     memset(screen, 0, 320 * screen_rows);
     define_cursor();                      /* the game's crosshair, shown when the game wants it */

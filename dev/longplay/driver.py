@@ -30,6 +30,12 @@ def clean(name):
     return name.replace('@', '').strip()
 
 
+def move_time(d):
+    """Seconds for a hand to move the pointer d game pixels (Fitts-like: quick over long
+    distances, never instant for short ones)."""
+    return 0.18 + 0.10 * math.log2(1 + d / 10)
+
+
 class Player:
     def __init__(self, backend, seed=1990, log=print):
         self.b = backend
@@ -142,7 +148,7 @@ class Player:
         d = math.hypot(x - x0, y - y0)
         if d < 1:
             return
-        T = (0.30 + 0.16 * math.log2(1 + d / 10)) * self.rng.uniform(0.85, 1.2)
+        T = move_time(d) * self.rng.uniform(0.85, 1.2)
         if self.hurry:
             T *= 0.45
         # curved path: quadratic Bezier with the control point off to one side
