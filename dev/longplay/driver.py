@@ -30,6 +30,9 @@ def clean(name):
     return name.replace('@', '').strip()
 
 
+PREPOSITIONS = ('to', 'at', 'up', 'on', 'off', 'use', 'give', 'open', 'close', 'push', 'pull', 'with')
+
+
 def move_time(d):
     """Seconds for a hand to move the pointer d game pixels (Fitts-like: quick over long
     distances, never instant for short ones)."""
@@ -268,7 +271,7 @@ class Player:
                     sent = self.s.sentence.lower().strip()
                     if not want_in_sentence or name.lower() in sent:
                         return True
-                    if isinstance(spec, tuple) and sent and sent.split()[-1] not in ('to', 'at', 'up', 'on', 'off', 'use', 'give', 'open', 'close', 'push', 'pull', 'with'):
+                    if isinstance(spec, tuple) and sent and sent.split()[-1] not in PREPOSITIONS:
                         return True          # an actor by number: its name may have changed
             # not found: maybe the camera moved; retry
         return False
@@ -329,8 +332,14 @@ class Player:
         x, y = self.screen_of_room(rx, ry)
         if not self.on_screen(x, y):
             self.bring_on_screen((x, y))
+        self.wait_camera()                          # aim with the camera where it will stay
+        for _ in range(3):
             x, y = self.screen_of_room(rx, ry)
-        self.walk_screen(x, y)
+            self.move_to(x, y)
+            if abs(self.screen_of_room(rx, ry)[0] - x) < 2:
+                break                               # the camera didn't move while pointing
+        self.click()
+        self.wait_ready(timeout=60)
 
     def ensure_verb(self, verb):
         pass   # MI1 resets to Walk to after every sentence
@@ -366,7 +375,62 @@ class Player:
         if not any(v.id in INV_SLOTS and self.inv_match(name.lower(), v.name) for v in self.s.verbs):
             raise Stuck(f'{name!r} not in the inventory: {[clean(v.name) for v in self.s.verbs if v.id in INV_SLOTS]}')
 
+    def point_at_actor(self, spec, ready=None, timeout=40):
+        """Put the pointer on an actor that may be moving: aim where he'll be a couple of
+        frames on (from how he has been moving), at several heights, until the sentence line
+        names him (and ready(state), if given, holds). True when it does: click at once."""
+        by_number = isinstance(spec, tuple)
+        if isinstance(spec, str):
+            spec = spec[6:]                        # 'actor:Name' -> 'Name'
+        a = self.find_actor(spec)
+        if not a:
+            return False
+        name = clean(a.name).lower()
+        hist, k, walks = [], 0, 0
+        heights = (18, 10, 26, 6, 34, 14, 22, 40)
+        end = self.s.frame + timeout * 10
+        while self.s.frame < end:
+            a = self.find_actor(spec)
+            if not a or a.room != self.s.room:
+                self.idle_tick(); continue
+            f = self.s.frame
+            if not hist or hist[-1][0] != f:
+                hist.append((f, a.x, a.y - a.elevation)); del hist[:-6]
+            vx = vy = 0.0
+            if len(hist) >= 3 and hist[-1][0] > hist[0][0]:
+                n = hist[-1][0] - hist[0][0]
+                vx, vy = (hist[-1][1] - hist[0][1]) / n, (hist[-1][2] - hist[0][2]) / n
+            if ready and not ready(self.s):
+                self.idle_tick(); continue
+            sx, sy = self.screen_of_room(a.x + vx * 2, a.y - a.elevation + vy * 2)
+            if not self.on_screen(sx, sy - 10):
+                if walks < 6 and not vx and not vy:    # standing off screen: walk until he shows
+                    walks += 1
+                    self.bring_on_screen((sx, sy - 10))
+                else:
+                    self.idle_tick()
+                continue
+            self.move_to(sx + self.rng.uniform(-1, 1), sy - heights[k % len(heights)])
+            k += 1
+            self.tick()
+            sent = clean(self.s.sentence).lower().strip()
+            named = name in sent
+            if by_number and sent and sent.split()[-1] not in PREPOSITIONS:
+                named = True                       # by number: his name may have changed
+            if named and (not ready or ready(self.s)):
+                return True
+        return False
+
     def pick(self, spec, verb=None):
+        is_actor = isinstance(spec, tuple) or isinstance(spec, str) and spec.startswith('actor:')
+        ready = getattr(self, 'actor_ready', None) if is_actor else None
+        a = self.find_actor(spec[6:] if isinstance(spec, str) else spec) if is_actor else None
+        if is_actor and (ready or (a and a.moving)):  # a moving target: track him
+            if not self.point_at_actor(spec, ready):
+                raise Stuck(f'could not point at {spec!r}: sentence {self.s.sentence!r}')
+            self.click()                           # at once: he may be moving
+            self.tick()
+            return
         if isinstance(spec, str) and spec.startswith('inv:'):
             self.scroll_inventory_to(spec[4:])
         elif verb:
